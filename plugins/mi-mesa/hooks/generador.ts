@@ -44,6 +44,15 @@ export type ConfigJira = {
    * pulso. Apagado, la mesa sale sin nombres, como siempre.
    */
   nombres?: boolean
+  /**
+   * La ruta de credenciales que nombra el `.mi-mesa.json` (desde la 1.15.0):
+   * es lo que dicen los avisos cuando falta algo, para mirar ahí.
+   */
+  credenciales?: string
+  /** De dónde salen el proyecto y el Team: del `.mi-mesa.json` o de `/config`. */
+  origen?: 'repo' | 'config'
+  /** De dónde salen el token y la URL: `/config` o la ruta de credenciales. */
+  origenCredenciales?: string
 }
 
 /** Lo que llega de Jira de un issue, solo lo que se lee. */
@@ -57,6 +66,19 @@ export type Issue = {
     status?: { statusCategory?: { key?: string } } | null
     issuetype?: { name?: string; subtask?: boolean; hierarchyLevel?: number } | null
     assignee?: { accountId?: string; displayName?: string } | null
+    /**
+     * El padre, en una subtarea (desde la 1.15.0). Jira lo trae con lo justo
+     * —resumen, estado, prioridad y tipo—, sin etiquetas ni responsable.
+     *
+     * 🔴 En una historia o una tarea `parent` es su **épica**, no un padre
+     * del árbol de la mesa: solo cuenta en lo que es subtarea (`padreDe`).
+     */
+    parent?: {
+      key?: string
+      fields?: Pick<Issue['fields'], 'summary' | 'priority' | 'status' | 'issuetype'>
+    } | null
+    /** Las subtareas, con su estado: de aquí sale el `hechas/total`. */
+    subtasks?: { key?: string; fields?: { status?: { statusCategory?: { key?: string } } | null } }[]
   }
 }
 
@@ -73,6 +95,8 @@ const DIA_QUE_ABRE = 2
 const ABREV = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 const CLAVE_PROYECTO = /^[A-Z][A-Z0-9_]*$/u
+/** La URL de una instancia: `https://` y un host limpio, con puerto si acaso. */
+export const URL_JIRA = /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u
 const SIN_HILO = 'sin hilo'
 const BLOQUEO = /^(bloqueado|blocked)/iu
 
@@ -169,44 +193,189 @@ export function hilosDe(issue: Issue, noHilos: readonly string[]): string[] {
   })
 }
 
-/** Una sección de la mesa: un hilo y sus tickets, cada ticket una sola vez. */
-export type Grupo = { hilo: string; issues: Issue[]; ultima: number }
+/** Una clave de ticket bien formada, que es lo único que se mete en un JQL. */
+const CLAVE_TICKET = /^[A-Z][A-Z0-9_]*-\d+$/u
 
 /**
- * Reparte los tickets en hilos sin repetir ninguno: cada uno va al hilo suyo
- * que **más tickets** tiene, y los demás salen detrás del resumen con `+`.
- * Lo que no tiene etiqueta va a «sin hilo». Los hilos, del más reciente al más
- * viejo, por la última actualización de sus tickets.
+ * La clave del padre, **solo si es subtarea** (desde la 1.15.0).
+ *
+ * En una historia `parent` es su épica, y la épica no entra en la mesa:
+ * colgar las historias de ella las sacaría de su sitio para meterlas bajo un
+ * contenedor que nadie coge.
  */
-export function agrupar(issues: readonly Issue[], noHilos: readonly string[]): Grupo[] {
-  const tam = new Map<string, number>()
-  for (const i of issues) for (const h of hilosDe(i, noHilos)) tam.set(h, (tam.get(h) ?? 0) + 1)
-  const grupos = new Map<string, Grupo>()
+export function padreDe(issue: Issue): string | undefined {
+  if (esSubtarea(issue) !== true) return undefined
+  const k = issue.fields.parent?.key
+  return typeof k === 'string' && CLAVE_TICKET.test(k) ? k : undefined
+}
+
+/**
+ * Una historia (o tarea, o error) con sus subtareas de la mesa debajo.
+ *
+ * `fantasma` es el padre que **no** está en tu mesa —la historia es de otra
+ * persona y tú solo tienes la subtarea—: se escribe igual, como contexto, para
+ * que la subtarea no salga suelta sin decir a qué pertenece. No cuenta como
+ * ticket tuyo.
+ */
+export type Familia = { raiz: Issue; fantasma: boolean; hijas: Issue[] }
+
+/** El padre armado con lo que trae el campo `parent`, si no se pudo pedir. */
+function padreDelCampo(hija: Issue, key: string): Issue {
+  const p = hija.fields.parent?.fields
+  return {
+    key,
+    fields: {
+      summary: p?.summary,
+      priority: p?.priority ?? null,
+      status: p?.status ?? null,
+      issuetype: p?.issuetype ?? null,
+      labels: [],
+    },
+  }
+}
+
+/**
+ * Junta cada subtarea con su padre, en el orden en que llegan los tickets: la
+ * familia sale donde aparece el primero de sus miembros.
+ *
+ * `padres` son los padres que no están en la mesa, ya pedidos a Jira; el que
+ * falte se arma con lo que trae el campo `parent` de la subtarea.
+ */
+export function familias(issues: readonly Issue[], padres: ReadonlyMap<string, Issue> = new Map()): Familia[] {
+  const enMesa = new Map(issues.map(i => [i.key, i]))
+  const porRaiz = new Map<string, Familia>()
+  const orden: Familia[] = []
+  const de = (key: string, raiz: () => Issue, fantasma: boolean): Familia => {
+    let f = porRaiz.get(key)
+    if (!f) {
+      f = { raiz: raiz(), fantasma, hijas: [] }
+      porRaiz.set(key, f)
+      orden.push(f)
+    }
+    return f
+  }
   for (const i of issues) {
-    const suyos = [...hilosDe(i, noHilos)].sort(
+    const pk = padreDe(i)
+    if (pk === undefined) {
+      de(i.key, () => i, false)
+      continue
+    }
+    const real = enMesa.get(pk)
+    const f = real ? de(pk, () => real, false) : de(pk, () => padres.get(pk) ?? padreDelCampo(i, pk), true)
+    f.hijas.push(i)
+  }
+  return orden
+}
+
+/**
+ * Las etiquetas que deciden el hilo de una familia: las del padre y, si el
+ * padre no tiene, las de sus subtareas juntas.
+ *
+ * 🔑 **La subtarea va al hilo de su padre**, no al de sus etiquetas: Jira no
+ * le hereda las del padre, así que la subtarea sin etiquetar acababa en «sin
+ * hilo», lejos de su historia.
+ */
+function hilosDeFamilia(f: Familia, noHilos: readonly string[]): string[] {
+  const propios = hilosDe(f.raiz, noHilos)
+  if (propios.length > 0) return propios
+  return [...new Set(f.hijas.flatMap(h => hilosDe(h, noHilos)))]
+}
+
+/** Los tickets de verdad de una familia, en el orden en que se escriben. */
+export function miembros(f: Familia): Issue[] {
+  return f.fantasma ? [...f.hijas] : [f.raiz, ...f.hijas]
+}
+
+/** Una sección de la mesa: un hilo y sus familias, cada ticket una sola vez. */
+export type Grupo = {
+  hilo: string
+  familias: Familia[]
+  /** Los tickets tuyos del hilo, sin los padres fantasma, en orden. */
+  issues: Issue[]
+  ultima: number
+}
+
+/**
+ * Reparte los tickets en hilos sin repetir ninguno: cada **familia** —una
+ * historia y sus subtareas— va entera al hilo suyo que **más familias** tiene,
+ * y los demás salen detrás del resumen con `+`. Lo que no tiene etiqueta va a
+ * «sin hilo». Los hilos, del más reciente al más viejo, por la última
+ * actualización de sus tickets.
+ */
+export function agrupar(
+  issues: readonly Issue[],
+  noHilos: readonly string[],
+  padres: ReadonlyMap<string, Issue> = new Map(),
+): Grupo[] {
+  const fams = familias(issues, padres)
+  const tam = new Map<string, number>()
+  for (const f of fams) for (const h of hilosDeFamilia(f, noHilos)) tam.set(h, (tam.get(h) ?? 0) + 1)
+  const grupos = new Map<string, Grupo>()
+  for (const f of fams) {
+    const suyos = hilosDeFamilia(f, noHilos).sort(
       (a, b) => (tam.get(b) ?? 0) - (tam.get(a) ?? 0) || a.localeCompare(b),
     )
     const hilo = suyos[0] ?? SIN_HILO
-    const g = grupos.get(hilo) ?? { hilo, issues: [], ultima: 0 }
-    g.issues.push(i)
-    g.ultima = Math.max(g.ultima, Date.parse(i.fields.updated ?? '') || 0)
+    const g = grupos.get(hilo) ?? { hilo, familias: [], issues: [], ultima: 0 }
+    g.familias.push(f)
+    for (const i of miembros(f)) {
+      g.issues.push(i)
+      g.ultima = Math.max(g.ultima, Date.parse(i.fields.updated ?? '') || 0)
+    }
     grupos.set(hilo, g)
   }
   return [...grupos.values()].sort((a, b) => b.ultima - a.ultima || a.hilo.localeCompare(b.hilo))
 }
 
-/** Una línea de ticket, en el formato que lee `leerTicket` de `parse.ts`. */
-export function lineaDe(issue: Issue, hilo: string, yo: string, noHilos: readonly string[]): string {
+/** `hechas/total` de las subtareas de un ticket, o nada si no tiene. */
+export function progresoDe(issue: Issue): string | undefined {
+  const subs = issue.fields.subtasks ?? []
+  if (subs.length === 0) return undefined
+  const hechas = subs.filter(s => s.fields?.status?.statusCategory?.key === 'done').length
+  return `${hechas}/${subs.length}`
+}
+
+/**
+ * Una línea de ticket, en el formato que lee `leerTicket` de `parse.ts`:
+ * `marca tipo clave prioridad resumen [hechas/total] ↑PADRE +hilos → quién`.
+ *
+ * `fantasma` es el padre que no está en tu mesa: va con `↑` en el sitio de la
+ * marca, y el panel lo pinta apagado y sin `▷`. Un panel de antes de la
+ * 1.15.0 no casa esa marca y se salta la línea, sin perder ninguna tuya.
+ *
+ * El `[2/4]` y el `↑PADRE` van en la cola y no en una columna nueva por lo
+ * mismo: un panel viejo los deja pegados al resumen, pero lee la línea.
+ */
+export function lineaDe(
+  issue: Issue,
+  hilo: string,
+  yo: string,
+  noHilos: readonly string[],
+  como: { fantasma?: boolean } = {},
+): string {
   const f = issue.fields
   const bloqueado = (f.labels ?? []).some(l => BLOQUEO.test(String(l)))
-  const marca = bloqueado ? '🚧' : f.status?.statusCategory?.key === 'indeterminate' ? '▶ ' : '· '
-  const otros = hilosDe(issue, noHilos).filter(h => h !== hilo)
+  const marca = como.fantasma
+    ? '↑ '
+    : bloqueado
+      ? '🚧'
+      : f.status?.statusCategory?.key === 'indeterminate'
+        ? '▶ '
+        : '· '
+  const otros = como.fantasma ? [] : hilosDe(issue, noHilos).filter(h => h !== hilo)
   const dueno = f.assignee?.accountId
+  // Del padre armado con el campo `parent` no se sabe quién lo tiene, y
+  // «sin asignar» sería mentir: se calla.
   const quien =
-    dueno === yo ? '' : `  → ${dueno === undefined ? 'sin asignar' : f.assignee?.displayName?.trim() || 'sin nombre'}`
+    dueno === yo || (como.fantasma && f.assignee === undefined)
+      ? ''
+      : `  → ${dueno === undefined ? 'sin asignar' : f.assignee?.displayName?.trim() || 'sin nombre'}`
+  const progreso = progresoDe(issue)
+  const padre = padreDe(issue)
   return (
     `${marca} ${emojiDeTipo(issue)} ${issue.key.padEnd(9)} ${prioridadCorta(f.priority?.name).padEnd(4)} ` +
-    `${recortarTexto(f.summary, 58)}${otros.length ? `  +${otros.join(',')}` : ''}${quien}`
+    `${recortarTexto(f.summary, 58)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}` +
+    `${otros.length ? `  +${otros.join(',')}` : ''}${quien}`
   )
 }
 
@@ -370,14 +539,45 @@ export function consultas(cfg: ConfigJira, campoTeam: number | undefined, desde:
   }
 }
 
-const CAMPOS_MESA = ['summary', 'labels', 'updated', 'priority', 'status', 'issuetype', 'assignee']
+const CAMPOS_MESA = ['summary', 'labels', 'updated', 'priority', 'status', 'issuetype', 'assignee', 'parent', 'subtasks']
+/** Los de un padre que no está en la mesa: sin `parent`, que sería su épica. */
+const CAMPOS_PADRE = ['summary', 'labels', 'updated', 'priority', 'status', 'issuetype', 'assignee', 'subtasks']
+
+/**
+ * Pide a Jira los padres de tus subtareas que no están en tu mesa, para saber
+ * su hilo, quién los tiene y cuántas subtareas llevan hechas.
+ *
+ * Si falla no tira la mesa: el padre se arma con lo que trae el campo
+ * `parent` de la subtarea, que da para el resumen pero no para el hilo.
+ */
+async function pedirPadres(cliente: Cliente, issues: readonly Issue[]): Promise<Map<string, Issue>> {
+  const enMesa = new Set(issues.map(i => i.key))
+  const faltan = [...new Set(issues.map(padreDe).filter((k): k is string => k !== undefined && !enMesa.has(k)))]
+  if (faltan.length === 0) return new Map()
+  try {
+    const padres = await cliente.buscar(`key in (${faltan.map(k => `"${k}"`).join(', ')})`, CAMPOS_PADRE)
+    return new Map(padres.map(p => [p.key, p]))
+  } catch {
+    return new Map()
+  }
+}
 const CAMPOS_PULSO = ['issuetype', 'assignee']
 
 /** Lo que falta o está mal en `/config`, en una frase; `undefined` si vale. */
 export function problemaDeConfig(cfg: ConfigJira): string | undefined {
-  if (!/^https:\/\/[^\s/]+/u.test(cfg.url)) return 'La URL de Jira tiene que empezar por https://'
-  if (!cfg.email) return 'Falta el correo de Jira'
-  if (!cfg.token) return 'Falta el token de Jira'
+  // Un host limpio: `https://a.atlassian.net@otro` llevaría el token a otro.
+  if (!URL_JIRA.test(cfg.url.replace(/\/+$/u, '')))
+    return `La URL de Jira tiene que ser https://<instancia>.atlassian.net, y es «${cfg.url}»`
+  // El token no sale en /config —es un campo sensible—: se dice dónde se pone.
+  const enPlugin = '/plugin → mi-mesa → Configure'
+  if (!cfg.token)
+    return cfg.credenciales
+      ? `Falta el token de Jira: JIRA_TOKEN en ${cfg.credenciales}, o en ${enPlugin}`
+      : `Falta el token de Jira: ponlo en ${enPlugin} (no sale en /config)`
+  if (!cfg.email)
+    return cfg.credenciales
+      ? `Falta el correo de Jira: JIRA_EMAIL en ${cfg.credenciales}, o en /config`
+      : 'Falta el correo de Jira: «Jira: correo» en /config'
   if (cfg.proyectos.length === 0) return 'Falta el proyecto de Jira'
   const mala = [...cfg.proyectos, ...(cfg.enPausa ?? [])].find(p => !CLAVE_PROYECTO.test(p))
   if (mala !== undefined) return `«${mala}» no es una clave de proyecto (p. ej. ABC)`
@@ -414,7 +614,7 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
   const enMesa = mios.filter(i => !esEpica(i))
   const epicas = mios.length - enMesa.length
   const sinAsignar = abiertos.filter(i => !esEpica(i) && !i.fields.assignee?.accountId).length
-  const grupos = agrupar(enMesa, cfg.noHilos)
+  const grupos = agrupar(enMesa, cfg.noHilos, await pedirPadres(cliente, enMesa))
 
   let pulso: PulsoArmado | null = null
   let sinPulso = ''
@@ -450,12 +650,19 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
     `**${plural(enMesa.length, 'ticket')}** en **${plural(grupos.length, 'hilo')}**: lo abierto que tienes asignado o creaste.`,
     '',
     'Columnas: `▶` ya empezado · `·` sin empezar · `🚧` bloqueado · tipo (`🐞` error · `✅` tarea · ' +
-      '`📖` historia · `❔` otro) · clave · prioridad · resumen · `+` otros hilos · `→` quién lo tiene, si no eres tú.',
+      '`📖` historia · `❔` otro) · clave · prioridad · resumen · `[hechas/total]` sus subtareas · ' +
+      '`↑` de quién es subtarea · `+` otros hilos · `→` quién lo tiene, si no eres tú.',
+    '',
+    'Cada subtarea va debajo de su padre, en el hilo del padre. El padre que no es tuyo sale con `↑` en el ' +
+      'sitio de la marca, solo como contexto: no cuenta como ticket.',
     '',
   ]
   for (const g of grupos) {
     out.push(`## ${g.hilo} (${g.issues.length})`, '', '```')
-    for (const i of g.issues) out.push(lineaDe(i, g.hilo, yo.accountId, cfg.noHilos))
+    for (const f of g.familias) {
+      out.push(lineaDe(f.raiz, g.hilo, yo.accountId, cfg.noHilos, { fantasma: f.fantasma }))
+      for (const h of f.hijas) out.push(lineaDe(h, g.hilo, yo.accountId, cfg.noHilos))
+    }
     out.push('```', '')
   }
   if (pulso) out.push(...seccionDelPulso(pulso, cfg.nombres === true))

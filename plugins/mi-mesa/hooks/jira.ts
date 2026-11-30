@@ -60,10 +60,10 @@ export function base64(texto: string): string {
  * Lo que sale de aquí acaba en la línea roja del panel: «401» a secas no dice
  * que el token esté mal, y es casi siempre eso.
  */
-export function explicar(status: number, cuerpo: string, que: string): string {
-  if (status === 401) return 'Jira no acepta el correo y el token de /config (401): revisa los dos'
+export function explicar(status: number, cuerpo: string, que: string, donde = '/config'): string {
+  if (status === 401) return `Jira no acepta el correo y el token de ${donde} (401): revisa los dos`
   if (status === 403) return `Jira no te deja ${que} (403): la cuenta no tiene permiso`
-  if (status === 404) return `Jira no encuentra ${que} (404): revisa la URL de /config`
+  if (status === 404) return `Jira no encuentra ${que} (404): revisa la URL de ${donde}`
   let detalle = ''
   try {
     const j = JSON.parse(cuerpo) as { errorMessages?: unknown; errors?: unknown }
@@ -89,7 +89,7 @@ export function clienteJira(fetch: Fetch, cfg: ConfigJira): Cliente {
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    if (!r.ok) throw new Error(explicar(r.status, r.text, que))
+    if (!r.ok) throw new Error(explicar(r.status, r.text, que, cfg.origenCredenciales))
     try {
       return JSON.parse(r.text) as unknown
     } catch {

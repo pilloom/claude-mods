@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activos, agrupar, consultas, emojiDeTipo, generar, inicioDeLaSemana, lineaDe, problemaDeConfig, tramoDe } from './generador'
+import { activos, agrupar, consultas, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
 import type { Cliente, ConfigJira, Issue } from './generador'
 import { base64, clienteJira } from './jira'
 import { parseMesa } from './parse'
@@ -185,4 +185,109 @@ test('la mesa dice al pie qué proyectos están en pausa', async () => {
   expect(md).toContain('**1 proyecto** en pausa')
   expect(md).toContain(': PAG.')
   expect(vistas.every(q => !q.includes('PAG'))).toBe(true)
+})
+
+
+/** Una subtarea de `padre`, sin etiquetas: Jira no le hereda las del padre. */
+function sub(key: string, padre: string, labels: string[] = []): Issue {
+  const x = i(key, labels, 'Subtarea')
+  x.fields.issuetype = { name: 'Subtarea', subtask: true, hierarchyLevel: -1 }
+  x.fields.parent = { key: padre, fields: { summary: `Padre ${padre}`, issuetype: { name: 'Historia' } } }
+  return x
+}
+
+/** Las subtareas de un padre: `hechas` de ellas en Done. */
+function conSubtareas(x: Issue, total: number, hechas: number): Issue {
+  x.fields.subtasks = Array.from({ length: total }, (_, n) => ({
+    key: `${x.key}-s${n}`,
+    fields: { status: { statusCategory: { key: n < hechas ? 'done' : 'new' } } },
+  }))
+  return x
+}
+
+test('cada subtarea va debajo de su padre y en el hilo del padre, aunque no tenga etiquetas', () => {
+  const g = agrupar([sub('A-11', 'A-10'), i('A-3', ['login']), conSubtareas(i('A-10', ['pagos'], 'Historia'), 4, 2), sub('A-12', 'A-10')], [])
+  expect(g.map(x => [x.hilo, x.issues.map(y => y.key)])).toEqual([
+    ['login', ['A-3']],
+    ['pagos', ['A-10', 'A-11', 'A-12']],
+  ])
+  expect(lineaDe(g[1]!.issues[0]!, 'pagos', 'yo', [])).toContain('[2/4]')
+  expect(lineaDe(sub('A-11', 'A-10'), 'pagos', 'yo', [])).toContain('↑A-10')
+})
+
+test('el parent de una historia es su épica, y no la cuelga de nada', () => {
+  const h = i('A-5', ['pagos'], 'Historia')
+  h.fields.parent = { key: 'A-1', fields: { summary: 'Épica' } }
+  expect(padreDe(h)).toBeUndefined()
+  expect(familias([h]).map(f => [f.raiz.key, f.fantasma])).toEqual([['A-5', false]])
+  expect(lineaDe(h, 'pagos', 'yo', [])).not.toContain('↑')
+})
+
+test('el padre que no es tuyo sale como contexto, con su hilo y quién lo tiene', async () => {
+  const padre = conSubtareas(i('ABC-20', ['cobros'], 'Historia'), 3, 1)
+  padre.fields.assignee = { accountId: 'm', displayName: 'Marta' }
+  const vistas: string[] = []
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => {
+      vistas.push(jql)
+      if (jql.startsWith('key in')) return [padre]
+      return jql.includes('currentUser()')
+        ? [sub('ABC-21', 'ABC-20'), conSubtareas(i('ABC-10', ['pagos'], 'Historia'), 2, 0), sub('ABC-11', 'ABC-10'), sub('ABC-22', 'ABC-20')]
+        : [i('ABC-1')]
+    },
+  }
+  const md = await generar(cliente, CFG, new Date(2026, 10, 15, 12))
+  // Solo se piden los padres que faltan, por clave.
+  expect(vistas).toContain('key in ("ABC-20")')
+  const m = parseMesa(md, 1)
+  const cobros = m.hilos.find(h => h.title.startsWith('cobros'))
+  // El padre de contexto no cuenta en el hilo: dos tickets tuyos, no tres.
+  expect(cobros?.title).toBe('cobros (2)')
+  expect(cobros?.tickets.map(t => [t.key, t.contexto ?? false, t.rama ?? '', t.padre ?? ''])).toEqual([
+    ['ABC-20', true, '', ''],
+    ['ABC-21', false, '├', 'ABC-20'],
+    ['ABC-22', false, '└', 'ABC-20'],
+  ])
+  expect(cobros?.tickets[0]).toMatchObject({ owner: 'Marta', progreso: { hechas: 1, total: 3 } })
+  const pagos = m.hilos.find(h => h.title.startsWith('pagos'))
+  expect(pagos?.tickets.map(t => [t.key, t.rama ?? ''])).toEqual([['ABC-10', ''], ['ABC-11', '└']])
+  expect(md).toContain('**4 tickets**')
+})
+
+test('si Jira no da el padre, se arma con lo que trae la subtarea y la mesa sale igual', async () => {
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => {
+      if (jql.startsWith('key in')) throw new Error('403')
+      return jql.includes('currentUser()') ? [sub('ABC-21', 'ABC-20', ['cobros'])] : [i('ABC-1')]
+    },
+  }
+  const m = parseMesa(await generar(cliente, CFG, new Date(2026, 10, 15, 12)), 1)
+  const t = m.hilos[0]?.tickets ?? []
+  expect(m.hilos[0]?.title).toBe('cobros (1)')
+  expect(t.map(x => [x.key, x.summary, x.contexto ?? false, x.rama ?? ''])).toEqual([
+    ['ABC-20', 'Padre ABC-20', true, ''],
+    ['ABC-21', 'ABC-21', false, '└'],
+  ])
+  // De ese padre no se sabe quién lo tiene, y no se inventa un «sin asignar».
+  expect(t[0]?.owner).toBeUndefined()
+})
+
+
+test('ida y vuelta: un → o un _ en el título no rompen la línea que lee el panel', async () => {
+  const x = i('MY_P-1', ['pagos'], 'Historia')
+  x.fields.summary = 'Migrar pagos → Stripe con +2 reintentos'
+  x.fields.assignee = { accountId: 'ana', displayName: 'Ana' }
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => (jql.includes('currentUser()') ? [conSubtareas(x, 2, 1), sub('MY_P-2', 'MY_P-1')] : [i('MY_P-9')]),
+  }
+  const m = parseMesa(await generar(cliente, { ...CFG, proyectos: ['MY_P'] }, new Date(2026, 10, 15, 12)), 1)
+  const t = m.hilos[0]?.tickets ?? []
+  expect(t[0]).toMatchObject({ key: 'MY_P-1', summary: 'Migrar pagos → Stripe con +2 reintentos', owner: 'Ana', progreso: { hechas: 1, total: 2 } })
+  expect(t[1]).toMatchObject({ key: 'MY_P-2', padre: 'MY_P-1', rama: '└' })
 })

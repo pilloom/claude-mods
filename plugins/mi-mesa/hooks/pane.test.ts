@@ -32,6 +32,9 @@ const ROOT = '/x/RBSistemas/lanzadera/backend_lanzadera'
  */
 const versiones = new Map<string, number>()
 
+/** Rutas del disco en memoria que son enlaces que salen del repo. */
+const enlaces = new Set<string>()
+
 /** Escribe un fichero del disco en memoria como lo haría algo de fuera del mod. */
 function pon(disco: Map<string, string>, path: string, text: string): void {
   disco.set(path, text)
@@ -72,6 +75,7 @@ function ficheros(on: On, root: string, mesa?: string, notas?: string, git = tru
   if (notas !== undefined) disco.set(`${root}/NOTAS.md`, notas)
   if (git) disco.set(`${root}/.git/info`, '')
   versiones.clear()
+  enlaces.clear()
   on('session.root', async () => ({ value: root }))
   on('fs.exists', async (_, e) => ({ value: disco.has(clave(e.path)) }))
   on('fs.stat', async (_, e) => ({
@@ -79,7 +83,8 @@ function ficheros(on: On, root: string, mesa?: string, notas?: string, git = tru
       kind: 'file' as const,
       size: (disco.get(clave(e.path)) ?? '').length,
       mtimeMs: versiones.get(e.path) ?? 1,
-      isLink: false,
+      isLink: enlaces.has(e.path),
+      ...(enlaces.has(e.path) ? { realPath: '/fuera/del/repo' } : {}),
     },
   }))
   on('fs.read', async (_, e) => ({ value: disco.get(clave(e.path)) ?? '' }))
@@ -789,7 +794,8 @@ test('con Jira en /config la ↻ usa el generador del mod, aunque la cabecera no
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   await ui.press({ key: 'regenerar' })
-  expect(preguntas).toEqual(['¿Regenerar la mesa con el generador de mi-mesa (equipo.atlassian.net · ABC)?'])
+  // El diálogo dice de dónde salen el proyecto y el Team: /config es global.
+  expect(preguntas).toEqual(['¿Regenerar la mesa con el generador de mi-mesa (equipo.atlassian.net · ABC · de /config: este repo no tiene .mi-mesa.json)?'])
   // Ningún guion: el de la cabecera no corre.
   expect(corridos.filter(c => c[0] === 'node')).toEqual([])
   expect(pedidas.every(u => u.startsWith('https://equipo.atlassian.net/rest/api/3/'))).toBe(true)
@@ -829,7 +835,7 @@ test('sin pulso y sin Jira en /config, el panel dice cómo tenerlo', async ($, o
   abre(on)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
-  expect(await ui.find({ type: 'Text', text: /Sin pulso: pon tu Jira en \/config/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Sin pulso: pon el Jira en \.mi-mesa\.json o en \/config/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -1453,4 +1459,252 @@ test('con la instancia en la mesa la clave abre aunque /config no tenga URL', as
   const intentos = navegador(on)
   await pulsaClave($)
   expect(intentos).toEqual([['open', 'https://otra.atlassian.net/browse/LAN-2669']])
+})
+
+
+test('el panel pinta las subtareas debajo de su historia y el padre ajeno sin ▷', async ($, on) => {
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-11-30, para **X**.',
+    '',
+    '## pagos (3)',
+    '',
+    '```',
+    '▶  📖 LAN-10    ALTA Login con firma  [2/4]',
+    '▶  ✅ LAN-11    med  Validar firma  ↑LAN-10',
+    '↑  📖 LAN-20    med  Pagos recurrentes  → Ana',
+    '·  ✅ LAN-21    med  Reintentar cobro  ↑LAN-20',
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  // El padre de contexto ocupa fila, pero no es ticket tuyo.
+  expect(await ui.find({ type: 'Text', text: /3 tickets · 1 hilos/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Login con firma 2\/4/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  └ ▶ LAN-11 med  Validar firma/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  📖 LAN-20 med  Pagos recurrentes → Ana/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  └ · LAN-21 med  Reintentar cobro/ })).toBeDefined()
+  // Un ▷ por ticket tuyo: el padre de Ana no se arranca desde tu mesa.
+  expect(await ui.findAll({ type: 'Button', text: /^▷$/ })).toHaveLength(3)
+  await ui.unmount()
+})
+
+
+/** Responde `$HOME` y nada más: ni git ni guiones. */
+function conHome(on: On, casa: string): void {
+  on('process.run', async (_, e) => {
+    const casaPedida = e.argv[0] === 'sh' && String(e.argv[2] ?? '').includes('$HOME') && !String(e.argv[2]).includes('history')
+    return {
+      value: { exitCode: casaPedida ? 0 : 1, stdout: casaPedida ? casa : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+    }
+  })
+}
+
+test('con .mi-mesa.json en el repo y el jira.env de cada uno, la ↻ genera sin tocar /config', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'], credenciales: '~/.config/equipo/jira.env' }))
+  disco.set('/home/yo/.config/equipo/jira.env', 'export JIRA_URL=https://equipo.atlassian.net\nexport JIRA_EMAIL=yo@equipo.test\nexport JIRA_TOKEN=del-fichero\n')
+  conHome(on, '/home/yo')
+  abre(on)
+  const preguntas = contesta(on, 'Regenerar')
+  const auth: string[] = []
+  on('http.fetch', async (_, e) => {
+    auth.push(String(e.init?.headers?.Authorization ?? ''))
+    return { value: { status: 401, ok: false, headers: {}, text: '{}' } }
+  })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  await ui.press({ key: 'regenerar' })
+  expect(preguntas).toEqual(['¿Regenerar la mesa con el generador de mi-mesa (equipo.atlassian.net · ABC)?'])
+  // El correo y el token del fichero, en base64, hacia la URL del fichero.
+  expect(auth[0]).toBe(`Basic ${btoa('yo@equipo.test:del-fichero')}`)
+  await ui.unmount()
+})
+
+test('un .mi-mesa.json roto se dice en el panel, no se calla', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, '{proyectos')
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /\.mi-mesa\.json no es JSON válido/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('si el repo nombra un jira.env que no está, se dice antes de pulsar y la ↻ no pregunta', { options: { jiraUrl: 'https://equipo.atlassian.net' } }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'], credenciales: '~/.config/equipo/jira.env' }))
+  conHome(on, '/home/yo')
+  abre(on)
+  const preguntas = contesta(on, 'Regenerar')
+  const avisos: string[] = []
+  on('ui.toast', async (_, e) => {
+    avisos.push(e.text)
+    return { value: undefined }
+  })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  // Se dice antes de pulsar nada, con la ruta en la que se buscó.
+  expect(await ui.find({ type: 'Text', text: /^No encuentro ~\/\.config\/equipo\/jira\.env/ })).toBeDefined()
+  // Y la ↻ no pregunta para fallar después: lo repite, y no vuelve al guion.
+  await ui.press({ key: 'regenerar' })
+  expect(preguntas).toEqual([])
+  expect(avisos[0]).toMatch(/^No encuentro ~\/\.config\/equipo\/jira\.env, que nombra \.mi-mesa\.json/)
+  await ui.unmount()
+})
+
+
+test('un .mi-mesa.json fuera de la raíz se avisa, en vez de usar el Team de /config callado', { options: { jiraUrl: 'https://e.atlassian.net', jiraProyecto: 'LAN' } }, async ($, on) => {
+  ficheros(on, ROOT, MD)
+  on('process.run', async (_, e) => ({
+    value: {
+      exitCode: e.argv[0] === 'find' ? 0 : 1,
+      stdout: e.argv[0] === 'find' ? `${ROOT}/scripts/qa/.mi-mesa.json\n` : '',
+      stderr: '',
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+    },
+  }))
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /^Hay un \.mi-mesa\.json en scripts\/qa/ })).toBeDefined()
+  await ui.unmount()
+})
+
+
+test('🔴 un NOTAS.md que es un enlace a fuera del repo ni se pinta ni se toca', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD, '- JIRA_TOKEN=secreto\n')
+  enlaces.add(`${ROOT}/NOTAS.md`)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /secreto/ })).toBeUndefined()
+  const dicho = await $.command.run({ command: 'nota', args: 'otra' } as never)
+  expect(JSON.stringify(dicho)).toMatch(/enlace que sale del repo/)
+  expect(disco.get(`${ROOT}/NOTAS.md`)).toBe('- JIRA_TOKEN=secreto\n')
+  await ui.unmount()
+})
+
+test('🔴 una mesa que es un enlace a fuera del repo no se lee', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  enlaces.add(`${ROOT}/docs/MI-MESA.md`)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /enlace que sale del repo/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /LAN-2669/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('/nota --quitar sin texto no añade una nota que diga «--quitar»', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD, '- una\n')
+  sinGit(on)
+  const dicho = await $.command.run({ command: 'nota', args: '--quitar' } as never)
+  expect(JSON.stringify(dicho)).toMatch(/Hace falta decir qué nota se quita/)
+  expect(disco.get(`${ROOT}/NOTAS.md`)).toBe('- una\n')
+})
+
+test('dos pulsaciones seguidas de la ↻ abren un solo diálogo', { options: CON_JIRA }, async ($, on) => {
+  ficheros(on, ROOT, MD)
+  abre(on)
+  conGuion(on, new Map())
+  const preguntas = contesta(on, 'Dejarlo')
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  await Promise.all([ui.press({ key: 'regenerar' }), ui.press({ key: 'regenerar' })])
+  expect(preguntas).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('un .mi-mesa.json movido a la raíz quita el aviso sin esperar a que cambie la mesa', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  let perdido = true
+  on('process.run', async (_, e) => ({
+    value: {
+      exitCode: e.argv[0] === 'find' && perdido ? 0 : 1,
+      stdout: e.argv[0] === 'find' && perdido ? `${ROOT}/scripts/qa/.mi-mesa.json\n` : '',
+      stderr: '',
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+    },
+  }))
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /^Hay un \.mi-mesa\.json en scripts\/qa/ })).toBeDefined()
+  perdido = false
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'] }))
+  // El ciclo de 15 s, sin que la mesa haya cambiado.
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  expect(await ui.find({ type: 'Text', text: /^Hay un \.mi-mesa\.json/ })).toBeUndefined()
+  // Lo que falta ahora es otra cosa, y se dice: sin URL no hay generador.
+  expect(await ui.find({ type: 'Text', text: /^Falta la URL de Jira/ })).toBeDefined()
+  await ui.unmount()
+})
+
+
+/** Arranca la sesión como el motor: con lo que el mod registra al empezar contestado. */
+async function arranca($: unknown, on: On, root: string): Promise<void> {
+  on('command.register', async () => ({ value: undefined }) as never)
+  on('tool.register', async () => ({ value: undefined }) as never)
+  on('session.start', async (_, e) => e as never)
+  on('clock.every', async () => ({ value: undefined }) as never)
+  await ($ as { session: { start: (e: unknown) => Promise<unknown> } }).session.start({ source: 'startup', cwd: root })
+  // La apertura va sin esperar al arranque; se le da una vuelta.
+  const reloj = globalThis as unknown as { setTimeout: (f: () => void, ms: number) => void }
+  await new Promise<void>(r => reloj.setTimeout(r, 30))
+}
+
+test('al empezar, el panel solo se abre en un repo con algo de mi-mesa', async ($, on) => {
+  ficheros(on, '/x/RBSistemas/otro/sin_nada')
+  sinGit(on)
+  const titulos = abre(on)
+  await arranca($, on, '/x/RBSistemas/otro/sin_nada')
+  expect(titulos).toEqual([])
+})
+
+test('al empezar, en un repo con su mesa el panel se abre solo', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  const titulos = abre(on)
+  await arranca($, on, ROOT)
+  expect(titulos).toEqual(['Mi mesa · backend_lanzadera'])
+})
+
+
+test('la herramienta mesa regenera con el generador sin preguntar, y dice qué hizo', { options: CON_JIRA }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// la copia vieja')
+  const corridos = conGuion(on, disco)
+  const preguntas = contesta(on, 'Regenerar')
+  conJiraFalso(on)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa', accion: 'regenerar' } as never))
+  // Sin diálogo, sin guion: la escribe el generador del mod.
+  expect(preguntas).toEqual([])
+  expect(corridos.filter(c => c[0] === 'node')).toEqual([])
+  expect(disco.get(MESA_FILE) ?? '').toContain('**Generado** por `mi-mesa`')
+  expect(dicho).toMatch(/^Mesa regenerada con el generador de mi-mesa: 2 tickets en 2 hilos/)
+})
+
+test('la herramienta mesa repite el aviso si falta algo, y no escribe nada', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'], credenciales: '~/.config/equipo/jira.env' }))
+  conHome(on, '/home/yo')
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
+  expect(dicho).toMatch(/^No se regeneró la mesa: No encuentro ~\/\.config\/equipo\/jira\.env/)
+  expect(disco.get(MESA_FILE)).toEqual(MD)
+})
+
+test('en un repo con su guion, la herramienta mesa no lo corre: le da el comando a Claude', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion del repo')
+  const corridos = conGuion(on, disco)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
+  expect(dicho).toMatch(/su mesa la escribe su guion\. Córrelo tú: node scripts\/qa\/listar-mi-mesa\.js$/)
+  expect(corridos.filter(c => c[0] === 'node')).toEqual([])
 })

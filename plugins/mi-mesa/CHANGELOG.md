@@ -1,5 +1,73 @@
 # Changelog
 
+## [1.15.0] — 2026-11-30
+
+### Las subtareas, debajo de su historia
+
+- Las subtareas salían al mismo nivel que las historias, las tareas y los
+  errores, con el mismo `✅` que una tarea, y no se sabía de qué historia eran.
+  Ahora cada subtarea va **debajo de su padre**, sangrada con `├` / `└`, y el
+  padre lleva `hechas/total` de sus subtareas.
+- **La subtarea va al hilo de su padre.** Jira no le hereda las etiquetas, y la
+  subtarea sin etiquetar acababa en «sin hilo», lejos de su historia.
+- **El padre que no es tuyo** sale apagado, sin marca y sin `▷`, como
+  contexto. El generador lo pide a Jira por clave; si no puede, lo arma con lo
+  que trae la subtarea.
+- En el fichero: `[2/4]` y `↑PADRE` en la cola de la línea y la marca `↑` en
+  el padre de contexto. Un panel anterior lee la mesa sin perder tickets.
+- El README recomienda el generador del mod para todo el equipo, y su ejemplo
+  del panel está al día.
+
+### Configurar el repo una vez
+
+- Un `.mi-mesa.json` versionado en la raíz del repo dice sus `proyectos`, su
+  `team` y sus `etiquetasNoHilo`, y manda sobre `/config`, que es uno para
+  todos los repos.
+- Con `"credenciales": "~/.config/lanzadera/jira.env"`, el correo y el token
+  salen del fichero que cada persona ya tiene, si en `/config` no hay token.
+  Se lee como texto (`JIRA_URL`, `JIRA_EMAIL`, `JIRA_TOKEN`), sin ejecutarlo.
+- El token solo viaja a la URL que viene con él: el repo elige qué fichero se
+  lee, no adónde va el token.
+- Si falta el token, el aviso dice dónde se buscó; un `.mi-mesa.json` roto se
+  dice en rojo, y uno fuera de la raíz también, en vez de generar callado con
+  el proyecto y el Team de `/config`.
+- Con el token en `/config` y sin correo, el correo sale del fichero de
+  credenciales.
+
+### Revisión de seguridad y de uso
+
+- **Enlaces simbólicos**: `NOTAS.md`, `docs/MI-MESA.md` y `.mi-mesa.json` no se
+  leen ni se escriben si son un enlace o caen fuera del repo. Un `NOTAS.md`
+  commiteado como enlace al `jira.env` pintaba el token en el post-it.
+- **Credenciales solo bajo `~/`**, fichero normal, pequeño y fuera del repo; sin
+  el `cat` de reserva, que se saltaba los controles de lectura del motor.
+- **URL de Jira con host limpio** en `/config`, en el fichero de credenciales
+  y en la cabecera `> Jira:`: `https://acme.atlassian.net@otro` no abre ni
+  genera nada.
+- **El título del `▷` va entre comillas**, en una línea y con tope: lo escribe
+  quien crea el ticket y llega a Claude como tuyo.
+- **Una mesa versionada no se reescribe**, y un Jira que no contesta corta a los
+  60 s.
+- **Columnas tras dos espacios**: un `→` o un `+` dentro del título ya no se
+  comen el resto de la línea. Las mesas de guiones viejos se leen igual.
+- **Claves con `_`** (`MY_PROJ-12`): el generador las escribía y el panel no
+  las leía.
+- **La ↻ no pregunta para fallar**: lo que falta sale en rojo antes de pulsar,
+  con dónde ponerlo, y se va solo al arreglarlo. Con `.mi-mesa.json` nunca se
+  vuelve callado al guion viejo. Dos pulsaciones seguidas abren un solo
+  diálogo.
+- **El diálogo dice de dónde sale el proyecto** cuando sale de `/config`.
+- **El panel se abre solo donde hay algo de mi-mesa**, no en cualquier repo.
+- `/nota --quitar` sin texto ya no añade una nota «--quitar»; el post-it y los
+  títulos de hilo se miden en columnas del terminal.
+- **La herramienta `mesa`** para que Claude regenere la mesa con el generador,
+  sin diálogo, en vez de correr el guion copiado del repo, que la pisaba con
+  el formato viejo cada vez que el flujo pedía regenerar. En un repo con guion
+  no lo corre: le da el comando a Claude.
+- README: instalación con el id `mi-mesa@rbsistemas`, dónde se pone el token,
+  el orden real de la `↻`, «Lo que el mod no toca», y fuera dos frases que
+  describían comportamiento viejo.
+
 ## [1.14.0] — 2026-11-27
 
 ### La instancia de Jira, por repositorio

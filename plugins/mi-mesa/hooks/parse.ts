@@ -22,7 +22,10 @@ import type { Dorsal, Hilo, Mesa, Notas, Prompt, Pulso, Ticket } from '../types'
  * La cola se parte aparte y no con más grupos opcionales aquí: así se lee qué
  * se separa y en qué orden, y un resumen con un `+` dentro no desplaza nada.
  */
-const TICKET = /^(▶|·|🚧)\s+(.*)$/u
+const TICKET = /^(▶|·|🚧|↑)\s+(.*)$/u
+
+/** La marca del padre que no está en tu mesa y sale solo como contexto. */
+const CONTEXTO = '↑'
 
 /**
  * La clave de un ticket, y nada más.
@@ -31,7 +34,7 @@ const TICKET = /^(▶|·|🚧)\s+(.*)$/u
  * así que va **anclada por los dos lados**: `LAN-2669algo` no es una clave, y
  * aceptarlo correría una columna entera.
  */
-const CLAVE = /^[A-Z][A-Z0-9]*-\d+$/u
+const CLAVE = /^[A-Z][A-Z0-9_]*-\d+$/u
 
 /** Arranca el primer token de `s` y devuelve también lo que queda detrás. */
 function partirToken(s: string): { token: string; resto: string } | undefined {
@@ -66,6 +69,7 @@ function leerTicket(mark: string, cola: string): Ticket | undefined {
     key: conClave.token,
     priority: conPrioridad.token,
     ...partirCola(conPrioridad.resto),
+    ...(mark === CONTEXTO ? { contexto: true as const } : {}),
     // `tipo` solo si la mesa lo escribe: la de un repo sin esa columna no gana
     // un campo vacío, y el panel decide por su ausencia que ahí no pinta nada
     // en vez de dejar un hueco.
@@ -80,20 +84,79 @@ function leerTicket(mark: string, cola: string): Ticket | undefined {
  * `renovatio` sí escribe. Sin separarla acababa pegada al resumen, que es lo
  * que el panel recorta: el nombre se comía el final del título.
  */
-const OWNER = /\s+→\s*(.+)$/u
+const OWNER = /\s{2,}→\s*(.+)$/u
 
 /** Los otros hilos a los que pertenece, que el fichero marca con `+`. */
-const THREADS = /\s+(\+\S.*)$/u
+const THREADS = /\s{2,}(\+\S.*)$/u
 
-/** Separa de la cola de la línea lo que no es el resumen. */
-function partirCola(cola: string): { summary: string; otherThreads: string; owner?: string } {
+/**
+ * Lo mismo con un solo espacio delante: lo que escribía algún guion copiado.
+ * Solo se prueba si no hay columna con dos, porque con uno un `→` o un `+`
+ * del propio resumen —«Migrar pagos → Stripe», «Soporte +18»— se tomaba por
+ * columna y el resto de la línea se iba con él (1.15.0).
+ */
+const OWNER_SUELTO = /\s+→\s*(.+)$/u
+const THREADS_SUELTO = /\s+(\+\S.*)$/u
+
+/**
+ * De quién es subtarea: `↑LAN-2750` (desde la 1.15.0). Como el progreso, va
+ * siempre tras **dos** espacios, que el generador pone y un resumen —que el
+ * generador deja con espacios sencillos— no trae.
+ */
+const PADRE = /\s{2,}↑([A-Z][A-Z0-9_]*-\d+)$/u
+
+/** Cuántas de sus subtareas están hechas: `[2/4]` (desde la 1.15.0). */
+const PROGRESO = /\s{2,}\[(\d+)\/(\d+)\]$/u
+
+/**
+ * Separa de la cola de la línea lo que no es el resumen, de derecha a
+ * izquierda: `resumen [hechas/total] ↑PADRE +hilos → quién`.
+ */
+function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso'> {
   let resto = cola
-  const owner = OWNER.exec(resto)?.[1]
-  if (owner !== undefined) resto = resto.replace(OWNER, '')
-  const otherThreads = THREADS.exec(resto)?.[1] ?? ''
-  if (otherThreads) resto = resto.replace(THREADS, '')
-  // `owner` solo si lo hay: la mesa de un repo sin esa columna no gana un campo.
-  return { summary: resto.trim(), otherThreads, ...(owner === undefined ? {} : { owner }) }
+  // El formato de un solo espacio solo en la línea que no trae ninguna columna
+  // con dos: si los hay, la línea es de las nuevas, y un `+` o un `→` tras un
+  // espacio es del resumen.
+  const vieja = !/\s{2,}/u.test(resto)
+  const conDueno = OWNER.test(resto) || !vieja ? OWNER : OWNER_SUELTO
+  const owner = conDueno.exec(resto)?.[1]?.trim()
+  if (owner !== undefined) resto = resto.replace(conDueno, '')
+  const conHilos = THREADS.test(resto) || !vieja ? THREADS : THREADS_SUELTO
+  const otherThreads = conHilos.exec(resto)?.[1]?.trim() ?? ''
+  if (otherThreads) resto = resto.replace(conHilos, '')
+  const padre = PADRE.exec(resto)?.[1]
+  if (padre !== undefined) resto = resto.replace(PADRE, '')
+  const p = PROGRESO.exec(resto)
+  const progreso = p ? { hechas: Number(p[1]), total: Number(p[2]) } : undefined
+  if (progreso) resto = resto.replace(PROGRESO, '')
+  // Cada campo solo si lo hay: la mesa de un repo sin esa columna no gana uno.
+  return {
+    summary: resto.trim(),
+    otherThreads,
+    ...(owner === undefined ? {} : { owner }),
+    ...(padre === undefined ? {} : { padre }),
+    ...(progreso && progreso.total > 0 ? { progreso } : {}),
+  }
+}
+
+/**
+ * Pone la rama del árbol a las subtareas que cuelgan del ticket de encima.
+ *
+ * Solo si están **seguidas** de su padre, que es como las escribe el
+ * generador del mod: una subtarea suelta —el padre en otro hilo, o una mesa de
+ * un guion que no las ordena— se queda sin rama, y el panel le pinta el
+ * `↑PADRE` para que no pierda a quién pertenece.
+ */
+export function ponerRamas(tickets: Ticket[]): void {
+  let raiz: string | undefined
+  tickets.forEach((t, i) => {
+    if (t.padre === undefined) {
+      raiz = t.key
+      return
+    }
+    if (t.padre !== raiz) return
+    t.rama = tickets[i + 1]?.padre === raiz ? '├' : '└'
+  })
 }
 
 /**
@@ -182,13 +245,14 @@ export function parseMesa(text: string, mtimeMs: number): Omit<Mesa, 'repo'> {
   // que ahí no hay nada que mirar. La sección del pulso no estorba a los
   // hilos: no lleva líneas de ticket, así que entra y sale como un hilo vacío
   // y el filtro de abajo la quita de la cuenta.
+  for (const h of hilos) ponerRamas(h.tickets)
   const pulso = parsePulso(text)
   // El motivo de que no haya pulso, que el generador del mod deja al pie: en
   // el fichero no lo leía nadie, y el panel solo enseñaba que faltaba.
   const sinPulso = pulso === undefined ? SIN_PULSO.exec(text)?.[1]?.trim() : undefined
   return {
     generated,
-    hilos: hilos.filter(h => h.tickets.length > 0),
+    hilos: hilos.filter(h => h.tickets.some(t => !t.contexto)),
     mtimeMs,
     ...(generador === undefined ? {} : { generador }),
     ...(jira === undefined ? {} : { jira }),
@@ -213,7 +277,11 @@ export function parseMesa(text: string, mtimeMs: number): Omit<Mesa, 'repo'> {
  */
 export function jiraDeCabecera(text: string): string | undefined {
   const cabecera = text.split(/^## /mu)[0] ?? ''
-  const m = /^>\s*(?:\*\*)?Jira(?:\*\*)?\s*:\s*(?:\*\*)?\s*<?(https:\/\/[^\s/<>`*)]+)/imu.exec(cabecera)
+  // El host, y solo un host: letras, dígitos, puntos y guiones, con puerto si
+  // acaso. Sin esto valía `https://acme.atlassian.net@evil.example`, y la clave
+  // abría la página de otro (1.15.0). Lo que siga al host tiene que ser un
+  // final: una barra, un espacio o el cierre del Markdown.
+  const m = /^>\s*(?:\*\*)?Jira(?:\*\*)?\s*:\s*(?:\*\*)?\s*<?(https:\/\/[A-Za-z0-9.-]+(?::\d+)?)(?=$|[\s/>`*)])/imu.exec(cabecera)
   return m?.[1]
 }
 
@@ -318,20 +386,36 @@ export function envolver(linea: string, width: number): string[] {
   const vineta = linea.startsWith('• ') ? '• ' : ''
   const sangria = vineta ? '  ' : ''
   const filas: string[] = []
-  let resto = linea.slice(vineta.length)
-  while (resto.length > 0) {
-    const prefijo = filas.length === 0 ? vineta : sangria
-    const hueco = ancho - prefijo.length
-    if (resto.length <= hueco) {
-      filas.push(prefijo + resto)
-      break
+  const prefijo = () => (filas.length === 0 ? vineta : sangria)
+  // Se mide en columnas del terminal, no en caracteres: un `✅` es un
+  // carácter y dos columnas, y la fila que se pasa envuelve y la caja del
+  // post-it, que cuenta una fila por fila, pierde la última.
+  const cabe = (s: string) => anchoEnTerminal(prefijo() + s) <= ancho
+  let fila = ''
+  for (const palabra of linea.slice(vineta.length).split(/ +/u).filter(Boolean)) {
+    const prueba = fila ? `${fila} ${palabra}` : palabra
+    if (cabe(prueba)) {
+      fila = prueba
+      continue
     }
-    const espacio = resto.lastIndexOf(' ', hueco)
-    const corte = espacio > 0 ? espacio : hueco
-    filas.push((prefijo + resto.slice(0, corte)).trimEnd())
-    resto = resto.slice(corte).trimStart()
+    if (fila) filas.push(prefijo() + fila)
+    // Una palabra más larga que la fila —un enlace, una ruta— se parte por
+    // donde toque: la alternativa es una fila en blanco que se sale igual.
+    let resto = palabra
+    while (!cabe(resto)) {
+      let trozo = ''
+      for (const c of resto) {
+        if (!cabe(trozo + c)) break
+        trozo += c
+      }
+      if (!trozo) trozo = [...resto][0] ?? ''
+      filas.push(prefijo() + trozo)
+      resto = resto.slice(trozo.length)
+    }
+    fila = resto
   }
-  return filas.length > 0 ? filas : [linea]
+  if (fila || filas.length === 0) filas.push(prefijo() + fila)
+  return filas
 }
 
 /**
@@ -1002,10 +1086,30 @@ export function recortar(s: string, n: number): string {
  */
 export function lineaDeTicket(t: Ticket, width: number): string {
   const ancho = Math.max(1, width - 1)
-  const prefijo = `${t.mark} ${t.tipo ? `${t.tipo} ` : ''}${t.key} ${t.priority.padEnd(4)} `
+  const prefijo = `${antesDeLaClave(t)}${t.key} ${t.priority.padEnd(4)} `
+  // Lo que va detrás del resumen y no se recorta: cuántas subtareas lleva
+  // hechas, de quién es subtarea si no cuelga de él en el árbol, y el dueño.
+  const progreso = t.progreso ? ` ${t.progreso.hechas}/${t.progreso.total}` : ''
+  const padre = t.padre && !t.rama ? ` ↑${t.padre}` : ''
   const dueno = t.owner ? ` → ${recortar(t.owner, Math.max(8, Math.floor(width / 4)))}` : ''
-  const hueco = Math.max(10, ancho - anchoEnTerminal(prefijo) - anchoEnTerminal(dueno))
-  return recortar(`${prefijo}${recortar(t.summary, hueco)}${dueno}`, ancho)
+  const cola = `${progreso}${padre}${dueno}`
+  const hueco = Math.max(10, ancho - anchoEnTerminal(prefijo) - anchoEnTerminal(cola))
+  return recortar(`${prefijo}${recortar(t.summary, hueco)}${cola}`, ancho)
+}
+
+/**
+ * Lo que va antes de la clave (desde la 1.15.0, según su sitio en el árbol):
+ *
+ * - un ticket normal, `marca tipo`;
+ * - una subtarea bajo su padre, `  ├ marca`: la sangría ya dice que es
+ *   subtarea, así que el `✅` sobra; otro tipo —un `🐞`— sí se pinta;
+ * - un padre que no es tuyo, `  tipo`, sin marca: no es trabajo tuyo, así
+ *   que no dice en qué estado está.
+ */
+export function antesDeLaClave(t: Ticket): string {
+  if (t.contexto) return `  ${t.tipo ? `${t.tipo} ` : ''}`
+  if (t.rama) return `  ${t.rama} ${t.mark} ${t.tipo && t.tipo !== '✅' ? `${t.tipo} ` : ''}`
+  return `${t.mark} ${t.tipo ? `${t.tipo} ` : ''}`
 }
 
 
@@ -1031,7 +1135,11 @@ export function fraseDeArranque(
 ): string {
   const base = plantilla?.trim() || FRASE_ARRANQUE
   const conClave = base.includes('{clave}') ? base : `${base} {clave}`
-  const frase = conClave.replaceAll('{clave}', t.key).replaceAll('{titulo}', t.summary)
+  // 🔴 El título lo escribe quien crea el ticket, no tú, y la frase llega a
+  // Claude como tuya: va entre comillas, en una línea y con tope, para que se
+  // lea como el nombre del ticket y no como una orden más (1.15.0).
+  const titulo = `«${recortar(t.summary.replace(/[«»\r\n]+/gu, ' ').replace(/\s+/gu, ' ').trim(), 120)}»`
+  const frase = conClave.replaceAll('{clave}', t.key).replaceAll('{titulo}', titulo)
   const mas = extra?.trim()
   return mas ? `${frase} ${mas}` : frase
 }
@@ -1042,7 +1150,8 @@ export function fraseDeArranque(
  */
 export function urlDeTicket(base: string | undefined, key: string): string | undefined {
   const b = (base ?? '').trim().replace(/\/+$/u, '')
-  if (!/^https:\/\/[^\s/]+/u.test(b) || !CLAVE.test(key)) return undefined
+  // Un host limpio y nada más, como la cabecera: `https://a.net@otro` no.
+  if (!/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u.test(b) || !CLAVE.test(key)) return undefined
   return `${b}/browse/${encodeURIComponent(key)}`
 }
 
@@ -1057,7 +1166,7 @@ export function urlDeTicket(base: string | undefined, key: string): string | und
 export function trozosDeTicket(t: Ticket, cols: number): { antes: string; clave: string; despues: string } {
   const linea = lineaDeTicket(t, cols + 1)
   const relleno = ' '.repeat(Math.max(0, cols - anchoEnTerminal(linea)))
-  const antes = `${t.mark} ${t.tipo ? `${t.tipo} ` : ''}`
+  const antes = antesDeLaClave(t)
   if (!linea.startsWith(antes + t.key)) return { antes: '', clave: '', despues: linea + relleno }
   return { antes, clave: t.key, despues: linea.slice(antes.length + t.key.length) + relleno }
 }

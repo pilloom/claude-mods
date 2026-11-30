@@ -1,0 +1,200 @@
+/**
+ * De dónde sale el Jira del generador (desde la 1.15.0): `/config`, el
+ * fichero del repositorio y el fichero de credenciales de cada persona.
+ *
+ * Antes todo salía de `/config`, que es **uno para todos los repositorios** y
+ * de cada persona: cada miembro del equipo tenía que escribir el proyecto y el
+ * Team del repo, y además el correo y el token que ya tenía en el `jira.env`
+ * del paso 0 del flujo. Ahora:
+ *
+ * - **Lo del repositorio** —proyectos, Team, etiquetas que no son hilo— va en
+ *   un `.mi-mesa.json` versionado en su raíz. Se escribe una vez y vale para
+ *   todo el equipo, y cada repo lleva el suyo: `/config` es global, y con él
+ *   el proyecto de un repo se colaba en otro.
+ * - **Lo de la persona** —correo y token— sale del fichero de credenciales que
+ *   el repo nombra (`"credenciales": "~/.config/lanzadera/jira.env"`), si en
+ *   `/config` no hay token.
+ *
+ * 🔴 **El token solo viaja a la URL que viene con él.** La ruta de las
+ * credenciales la elige un fichero versionado, así que quien pueda commitear
+ * elige qué fichero se lee; lo que no puede elegir es **adónde** se manda el
+ * token de nadie. Un token de `/config` va a la URL de `/config`; uno del
+ * fichero, a la `JIRA_URL` de ese mismo fichero. El repo no tiene campo de URL
+ * a propósito. Del fichero solo se leen tres variables, como texto: no se
+ * ejecuta ni se expande nada.
+ */
+import type { ConfigJira } from './generador'
+
+/** El fichero del repositorio, en su raíz. */
+export const CONFIG_REPO = '.mi-mesa.json'
+
+/** Lo que `/config` trae del Jira, crudo y ya sin espacios. */
+export type OpcionesJira = {
+  url: string
+  email: string
+  token: string
+  proyectos: string[]
+  enPausa: string[]
+  team: string
+  noHilos: string[]
+  nombres: boolean
+}
+
+/** Lo que dice el `.mi-mesa.json` del repositorio. Todo es opcional. */
+export type ConfigDeRepo = {
+  proyectos?: string[]
+  /** `""` es «el proyecto entero», y manda igual sobre el Team de `/config`. */
+  team?: string
+  noHilos?: string[]
+  /** La ruta del fichero de credenciales: `~/…`, absoluta o relativa al repo. */
+  credenciales?: string
+}
+
+/** Lo que se lee del fichero de credenciales. */
+export type Credenciales = { url?: string; email?: string; token?: string }
+
+/** Claves de proyecto: separadas por comas o espacios, en mayúsculas y sin repetir. */
+export function clavesDe(valor: unknown): string[] {
+  const crudo = Array.isArray(valor) ? valor.map(String).join(',') : typeof valor === 'string' ? valor : ''
+  return [...new Set(crudo.toUpperCase().split(/[\s,;]+/u).filter(Boolean))]
+}
+
+/** Etiquetas que no forman hilo, en minúsculas. */
+function etiquetasDe(valor: unknown): string[] {
+  const lista = Array.isArray(valor) ? valor.map(String) : typeof valor === 'string' ? valor.split(',') : []
+  return lista.map(e => e.trim().toLowerCase()).filter(Boolean)
+}
+
+/** Las opciones de `/config`, leídas como las deja el motor. */
+export function opcionesDe(options: Readonly<Record<string, unknown>>): OpcionesJira {
+  const s = (k: string) => (typeof options[k] === 'string' ? (options[k] as string).trim() : '')
+  return {
+    url: s('jiraUrl'),
+    email: s('jiraEmail'),
+    token: s('jiraToken'),
+    proyectos: clavesDe(s('jiraProyecto')),
+    enPausa: clavesDe(s('jiraProyectosEnPausa')),
+    team: s('jiraTeam'),
+    noHilos: etiquetasDe(s('etiquetasNoHilo')),
+    nombres: options.carreraConNombres === true,
+  }
+}
+
+/**
+ * Lee el `.mi-mesa.json`. Un fichero que no es JSON, o que no es un objeto,
+ * es un error que se dice —con el nombre del fichero— y no un repo sin
+ * configuración: callarlo dejaría a todo el equipo preguntándose por qué la
+ * `↻` vuelve a pedir el proyecto.
+ */
+export function leerConfigDeRepo(texto: string): ConfigDeRepo {
+  let j: unknown
+  try {
+    j = JSON.parse(texto)
+  } catch {
+    throw new Error(`${CONFIG_REPO} no es JSON válido`)
+  }
+  if (typeof j !== 'object' || j === null || Array.isArray(j)) throw new Error(`${CONFIG_REPO} tiene que ser un objeto`)
+  const o = j as Record<string, unknown>
+  const out: ConfigDeRepo = {}
+  const proyectos = clavesDe(o.proyectos)
+  if (proyectos.length) out.proyectos = proyectos
+  if (typeof o.team === 'string') out.team = o.team.trim()
+  const noHilos = etiquetasDe(o.etiquetasNoHilo)
+  if (noHilos.length) out.noHilos = noHilos
+  if (typeof o.credenciales === 'string' && o.credenciales.trim()) out.credenciales = o.credenciales.trim()
+  return out
+}
+
+/**
+ * Lee `JIRA_URL`, `JIRA_EMAIL` y `JIRA_TOKEN` (o `JIRA_API_TOKEN`) de un
+ * fichero de variables, con o sin `export` y con o sin comillas.
+ *
+ * Como texto y nada más: no se ejecuta con `source` ni se expande `$X`. Un
+ * `jira.env` es un fichero de shell, y ejecutarlo para leerlo correría lo que
+ * hubiera dentro.
+ */
+export function leerCredenciales(texto: string): Credenciales {
+  const v: Record<string, string> = {}
+  for (const raw of texto.split('\n')) {
+    const m = /^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)=(.*)$/u.exec(raw)
+    if (!m) continue
+    let valor = (m[2] ?? '').trim()
+    const q = valor[0]
+    if ((q === '"' || q === "'") && valor.endsWith(q) && valor.length >= 2) valor = valor.slice(1, -1)
+    else valor = valor.replace(/\s+#.*$/u, '')
+    v[m[1] ?? ''] = valor
+  }
+  const token = v.JIRA_TOKEN || v.JIRA_API_TOKEN
+  return {
+    ...(v.JIRA_URL ? { url: v.JIRA_URL } : {}),
+    ...(v.JIRA_EMAIL ? { email: v.JIRA_EMAIL } : {}),
+    ...(token ? { token } : {}),
+  }
+}
+
+/**
+ * La ruta absoluta del fichero de credenciales; `undefined` si no vale o no
+ * se puede saber.
+ *
+ * 🔴 **Solo `~/…`**, y sin `..`: las credenciales son de cada persona y viven
+ * en su carpeta personal. Una ruta absoluta dejaba al repo leer cualquier cosa
+ * de la máquina —`/dev/zero`, un fichero de otro programa— y una relativa
+ * leer un fichero del propio repo, con la URL y el token que el repo quisiera.
+ * Que además no caiga dentro del repo lo comprueba quien lo lee, con la ruta
+ * real.
+ */
+export function rutaDeCredenciales(ruta: string, home: string | undefined): string | undefined {
+  if (!ruta.startsWith('~/') || ruta.split('/').includes('..') || !home) return undefined
+  return `${home.replace(/\/+$/u, '')}${ruta.slice(1)}`
+}
+
+/**
+ * Junta las tres fuentes en lo que usa el generador; `undefined` si no hay
+ * con qué activarlo (sin URL o sin proyecto), que es «la `↻` corre el guion».
+ *
+ * - Proyectos y Team: **los del repo mandan** sobre `/config`, que es global.
+ * - Etiquetas que no son hilo: las de los dos.
+ * - Pausa y carrera con nombres: de `/config`, que son de cada persona.
+ * - Credenciales: el token de `/config` con su URL —y su correo, o si no el
+ *   del fichero—; si no hay, el
+ *   del fichero con **su** URL —o la de `/config` si el fichero no trae— y
+ *   su correo. Nunca un token de un sitio con la URL de otro elegida por el
+ *   repo.
+ */
+export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Credenciales): ConfigJira | undefined {
+  const proyectos = repo?.proyectos?.length ? repo.proyectos : p.proyectos
+  let url = p.url
+  let email = p.email
+  let token = p.token
+  // De dónde salen, para que los mensajes manden a mirar al sitio bueno.
+  let origenCredenciales = '/config'
+  if (token) {
+    // El token de /config va a la URL de /config. El correo sí puede salir del
+    // fichero: no es secreto, y uno ajeno solo haría que Jira diga 401.
+    email = p.email || cred?.email || ''
+  } else if (cred?.token) {
+    token = cred.token
+    origenCredenciales = repo?.credenciales ?? 'el fichero de credenciales'
+    url = cred.url || p.url
+    // Con la URL del fichero, el correo también: el de `/config` no viaja a una
+    // instancia que no eligió quien lo puso.
+    email = cred.url ? (cred.email ?? '') : cred.email || p.email
+  } else if (!token) {
+    url = p.url || cred?.url || ''
+    email = p.email || cred?.email || ''
+  }
+  if (!url || proyectos.length === 0) return undefined
+  return {
+    url,
+    email,
+    token,
+    proyectos,
+    enPausa: p.enPausa,
+    team: repo?.team !== undefined ? repo.team : p.team,
+    noHilos: [...new Set([...(repo?.noHilos ?? []), ...p.noHilos])],
+    nombres: p.nombres,
+    origen: repo?.proyectos?.length ? 'repo' : 'config',
+    origenCredenciales,
+    ...(repo?.credenciales ? { credenciales: repo.credenciales } : {}),
+  }
+}
