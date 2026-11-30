@@ -607,8 +607,15 @@ carrera con nombres siguen en `/config`, que son de cada persona.
 
 **El fichero de credenciales se lee como texto**: tres variables, con o sin
 `export` y con o sin comillas. No se ejecuta con `source` ni se expande
-`$ALGO`. Si en `/config` hay token, manda el de `/config` y el fichero no se
-lee.
+`$ALGO`. Si en `/config` hay token, manda el de `/config`, y del fichero solo
+se toma el correo si `/config` no lo trae.
+
+🔑 **Con `.mi-mesa.json`, deja vacíos en `/config` el proyecto y el Team.**
+`/config` es uno para todos tus repos: un Team de backend puesto ahí se cuela
+en cualquier repo que todavía no tenga su `.mi-mesa.json`, y la mesa sale con
+los tickets de otro equipo. El fichero va **en la raíz** del repo; si el mod
+encuentra uno más abajo —`scripts/qa/.mi-mesa.json`—, lo dice en rojo en vez
+de generar con lo de `/config`.
 
 🔴 **El token solo viaja a la URL que viene con él.** La ruta de las
 credenciales la elige un fichero versionado, así que quien pueda commitear
@@ -950,7 +957,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 159 tests
+claude plugin test .                # 160 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

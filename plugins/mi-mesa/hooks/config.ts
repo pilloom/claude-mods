@@ -149,7 +149,8 @@ export function rutaDeCredenciales(ruta: string, root: string, home: string | un
  * - Proyectos y Team: **los del repo mandan** sobre `/config`, que es global.
  * - Etiquetas que no son hilo: las de los dos.
  * - Pausa y carrera con nombres: de `/config`, que son de cada persona.
- * - Credenciales: el token de `/config` con su URL y su correo; si no hay, el
+ * - Credenciales: el token de `/config` con su URL —y su correo, o si no el
+ *   del fichero—; si no hay, el
  *   del fichero con **su** URL —o la de `/config` si el fichero no trae— y
  *   su correo. Nunca un token de un sitio con la URL de otro elegida por el
  *   repo.
@@ -159,7 +160,11 @@ export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Creden
   let url = p.url
   let email = p.email
   let token = p.token
-  if (!token && cred?.token) {
+  if (token) {
+    // El token de /config va a la URL de /config. El correo sí puede salir del
+    // fichero: no es secreto, y uno ajeno solo haría que Jira diga 401.
+    email = p.email || cred?.email || ''
+  } else if (cred?.token) {
     token = cred.token
     url = cred.url || p.url
     // Con la URL del fichero, el correo también: el de `/config` no viaja a una

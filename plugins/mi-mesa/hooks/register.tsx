@@ -176,6 +176,24 @@ async function leerFuera($: EngineInterface, ruta: string): Promise<string | und
 }
 
 /**
+ * Un `.mi-mesa.json` que no está en la raíz —hasta tres carpetas por debajo,
+ * sin `node_modules` ni `.git`—, como ruta relativa; `undefined` si no hay.
+ */
+async function configPerdida($: EngineInterface, root: string): Promise<string | undefined> {
+  try {
+    const { exitCode, stdout } = await $.process.run([
+      'find', root, '-mindepth', '2', '-maxdepth', '4',
+      '(', '-name', 'node_modules', '-o', '-name', '.git', ')', '-prune', '-o',
+      '-name', CONFIG_REPO, '-print',
+    ])
+    const primera = exitCode === 0 ? stdout.split('\n').find(l => l.trim()) : undefined
+    return primera ? primera.trim().slice(root.replace(/\/+$/u, '').length + 1) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * El Jira del generador para el repositorio de la sesión: `/config`, el
  * `.mi-mesa.json` del repo y el fichero de credenciales que nombre, juntos
  * por `combinarJira`. `error` si el `.mi-mesa.json` no se entiende.
@@ -189,9 +207,15 @@ async function resolverJira($: EngineInterface): Promise<{ cfg?: ConfigJira; err
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) }
   }
+  if (!repo) {
+    // Uno fuera de la raíz no se lee, y sin avisar la mesa sale con el proyecto
+    // y el Team de /config, que es global: los tickets de otro repo.
+    const perdido = await configPerdida($, root)
+    if (perdido) return { error: `Hay un ${CONFIG_REPO} en ${perdido}: muévelo a la raíz del repo, que es donde se lee` }
+  }
   let cred: Credenciales | undefined
   let ruta: string | undefined
-  if (repo?.credenciales && !personal.token) {
+  if (repo?.credenciales) {
     ruta = rutaDeCredenciales(repo.credenciales, root, await casa($))
     const texto = ruta ? await leerFuera($, ruta) : undefined
     if (texto !== undefined) cred = leerCredenciales(texto)

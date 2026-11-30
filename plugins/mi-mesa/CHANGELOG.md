@@ -29,7 +29,10 @@
 - El token solo viaja a la URL que viene con él: el repo elige qué fichero se
   lee, no adónde va el token.
 - Si falta el token, el aviso dice dónde se buscó; un `.mi-mesa.json` roto se
-  dice en rojo.
+  dice en rojo, y uno fuera de la raíz también, en vez de generar callado con
+  el proyecto y el Team de `/config`.
+- Con el token en `/config` y sin correo, el correo sale del fichero de
+  credenciales.
 
 ## [1.14.0] — 2026-11-27
 

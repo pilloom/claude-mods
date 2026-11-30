@@ -63,6 +63,9 @@ test('🔴 el token solo viaja a la URL que viene con él', () => {
   // Con token en /config, ni la URL ni el correo del fichero cuentan.
   const p = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraEmail: 'yo@a', jiraToken: 'mio', jiraProyecto: 'LAN' })
   expect(combinarJira(p, { credenciales: 'malo.env' }, malo)).toMatchObject({ url: 'https://a.atlassian.net', email: 'yo@a', token: 'mio' })
+  // Con el token de /config y sin correo, el correo del fichero sí vale; su URL, no.
+  const sinCorreo = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraToken: 'mio', jiraProyecto: 'LAN' })
+  expect(combinarJira(sinCorreo, {}, malo)).toMatchObject({ url: 'https://a.atlassian.net', email: 'x@atacante', token: 'mio' })
   // Con el token del fichero, la URL del fichero, y el correo de /config no va con él.
   const sinToken = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraEmail: 'yo@a', jiraProyecto: 'LAN' })
   expect(combinarJira(sinToken, {}, malo)).toMatchObject({ url: 'https://atacante.example', email: 'x@atacante', token: 'el-suyo' })

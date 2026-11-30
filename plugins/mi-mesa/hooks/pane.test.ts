@@ -1540,3 +1540,22 @@ test('si el repo nombra un jira.env que no está, el aviso dice dónde se buscó
   expect(await ui.find({ type: 'Text', text: /^Falta el token de Jira: ni en \/config ni en ~\/\.config/ })).toBeDefined()
   await ui.unmount()
 })
+
+
+test('un .mi-mesa.json fuera de la raíz se avisa, en vez de usar el Team de /config callado', { options: { jiraUrl: 'https://e.atlassian.net', jiraProyecto: 'LAN' } }, async ($, on) => {
+  ficheros(on, ROOT, MD)
+  on('process.run', async (_, e) => ({
+    value: {
+      exitCode: e.argv[0] === 'find' ? 0 : 1,
+      stdout: e.argv[0] === 'find' ? `${ROOT}/scripts/qa/.mi-mesa.json\n` : '',
+      stderr: '',
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+    },
+  }))
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /^Hay un \.mi-mesa\.json en scripts\/qa/ })).toBeDefined()
+  await ui.unmount()
+})
