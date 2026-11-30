@@ -58,13 +58,29 @@ export type ConfigDeRepo = {
   jira?: string
 }
 
-/** Un sitio de Jira Cloud: `https://<sitio>.atlassian.net`, sin ruta ni puerto. */
-const SITIO_ATLASSIAN = /^https:\/\/[a-z0-9][a-z0-9-]*\.atlassian\.net$/u
+/**
+ * Un sitio de Jira Cloud, con lo que se copie detrás del navegador: ruta,
+ * consulta o `:443` (`https://x.atlassian.net/jira/software/…`). Lo que sigue
+ * al host tiene que empezar por `/`, `?`, `#` o el puerto: así
+ * `https://x.atlassian.net.otro.io` y `https://x.atlassian.net@otro.io` no casan.
+ */
+const SITIO_ATLASSIAN = /^(https:\/\/[a-z0-9][a-z0-9-]*\.atlassian\.net)(?::443)?(?:[/?#].*)?$/u
 
-/** El sitio normalizado —minúsculas, sin `/` final— o `undefined` si no es de Atlassian. */
+/**
+ * El sitio, solo `https://<sitio>.atlassian.net` en minúsculas, o `undefined`
+ * si no es de Atlassian. Desde la 1.17.1 acepta la URL tal como se copia del
+ * navegador y se queda con el sitio.
+ */
 export function sitioAtlassian(valor: string): string | undefined {
-  const s = valor.trim().toLowerCase().replace(/\/+$/u, '')
-  return SITIO_ATLASSIAN.test(s) ? s : undefined
+  return SITIO_ATLASSIAN.exec(valor.trim().toLowerCase())?.[1]
+}
+
+/**
+ * Una URL de Jira como se usa: la de Atlassian, reducida a su sitio; otra
+ * (un Jira propio), tal cual sin `/` final, y que la compruebe quien la usa.
+ */
+export function urlDeJira(valor: string): string {
+  return sitioAtlassian(valor) ?? valor.trim().replace(/\/+$/u, '')
 }
 
 /** Lo que se lee del fichero de credenciales. */
@@ -86,7 +102,7 @@ function etiquetasDe(valor: unknown): string[] {
 export function opcionesDe(options: Readonly<Record<string, unknown>>): OpcionesJira {
   const s = (k: string) => (typeof options[k] === 'string' ? (options[k] as string).trim() : '')
   return {
-    url: s('jiraUrl'),
+    url: urlDeJira(s('jiraUrl')),
     email: s('jiraEmail'),
     token: s('jiraToken'),
     proyectos: clavesDe(s('jiraProyecto')),
@@ -150,7 +166,7 @@ export function leerCredenciales(texto: string): Credenciales {
   }
   const token = v.JIRA_TOKEN || v.JIRA_API_TOKEN
   return {
-    ...(v.JIRA_URL ? { url: v.JIRA_URL } : {}),
+    ...(v.JIRA_URL ? { url: urlDeJira(v.JIRA_URL) } : {}),
     ...(v.JIRA_EMAIL ? { email: v.JIRA_EMAIL } : {}),
     ...(token ? { token } : {}),
   }

@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.17.1] — 2026-11-30
+
+- **`migrar` ya no deja sin mesa a quien no tiene token.** Escribía el
+  `.mi-mesa.json` aunque el generador no pudiera escribir la mesa; con el
+  fichero puesto, la ↻ y la herramienta `mesa` dejaban el guion —que sí
+  funcionaba— por un generador sin token. Ahora comprueba URL, correo y token
+  **antes** de preguntar y, si falta algo, no toca nada y dice qué falta y
+  dónde ponerlo.
+- **La URL de Jira copiada del navegador vale**: `https://x.atlassian.net/jira/`
+  (o cualquier ruta detrás) se reduce a su sitio, en `/config`, en el
+  `jira.env` y en el `"jira"` del repo. Fuera de Atlassian se sigue exigiendo
+  un host limpio.
+- El diálogo de `migrar` avisa cuando propone más de tres proyectos sacados de
+  la mesa: el guion viejo listaba todos, y lo normal es dejar los del repo.
+
+**Si migraste con la 1.17.0 y la mesa ya no se regenera** («Falta el token»):
+pon el token en `/plugin → mi-mesa → Configure` y el correo en `/config`, o
+añade al `.mi-mesa.json` `"credenciales": "~/ruta/al/jira.env"` con el fichero
+del que leía tu guion. Y revisa sus `proyectos` y `team`.
+
 ## [1.17.0] — 2026-11-30
 
 ### Al actualizar: si tu repo genera la mesa con su guion

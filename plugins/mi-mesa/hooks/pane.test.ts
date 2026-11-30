@@ -1779,3 +1779,22 @@ test('migrar en un repo que ya tiene .mi-mesa.json manda a la herramienta mesa',
   const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar' } as never))
   expect(dicho).toMatch(/ya tiene \.mi-mesa\.json/)
 })
+
+test('migrar sin token no escribe nada: el guion sigue escribiendo la mesa', { options: { jiraUrl: 'https://equipo.atlassian.net/jira/', jiraEmail: 'yo@equipo.test' } }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion del repo')
+  conGuion(on, disco)
+  const preguntas = contesta(on, 'Crear y regenerar')
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar' } as never))
+  expect(preguntas).toEqual([])
+  expect(disco.has(`${ROOT}/.mi-mesa.json`)).toBe(false)
+  expect(dicho).toMatch(/^No migré: .*Falta el token de Jira.*scripts\/qa\/listar-mi-mesa\.js sigue escribiéndola/)
+})
+
+test('la URL de /config pegada del navegador no impide generar', { options: { ...CON_JIRA, jiraUrl: 'https://equipo.atlassian.net/jira/' } }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  conJiraFalso(on)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
+  expect(dicho).toMatch(/^Mesa regenerada con el generador de mi-mesa/)
+  expect(disco.get(MESA_FILE) ?? '').toContain('Jira: https://equipo.atlassian.net\n')
+})

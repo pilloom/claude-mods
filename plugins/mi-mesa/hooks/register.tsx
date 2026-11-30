@@ -708,13 +708,28 @@ async function migrarPorClaude($: EngineInterface, pedido: { proyectos?: string;
     if (proyectos.length === 0)
       return 'No sé de qué proyecto de Jira es la mesa: no tiene tickets y /config no dice ninguno. Pregúntale al usuario la clave (p. ej. ABC) y vuelve a llamar con proyectos.'
     const sitio = sitioAtlassian(m.jira ?? '') ?? sitioAtlassian(personal.url)
-    const datos: Datos = { proyectos, ...(sitio ? { sitio } : {}) }
+    const datos: Datos = { proyectos, ...(sitio ? { sitio } : {}), ...(pedidos.length ? {} : { deducidos: true }) }
     const cred = sitio ? await credencialesDelSitio($, root, sitio) : undefined
     if (cred) datos.credenciales = cred.ruta
+    // Antes de proponer nada: ¿se podría generar con esto? Si no, no se escribe.
+    // Con el .mi-mesa.json puesto la ↻ y la herramienta mesa dejan el guion por
+    // el generador, y un generador sin token dejaba sin mesa a quien la tenía
+    // —vieja, pero suya— con su guion (1.17.1).
+    const repoPropuesto = { proyectos, ...(sitio ? { jira: sitio } : {}), ...(cred ? { credenciales: cred.ruta } : {}) }
+    const cfg = combinarJira(personal, repoPropuesto, cred?.cred)
+    const falta = cfg ? problemaDeConfig(cfg) : 'Falta la URL de Jira: «Jira: URL» en /config, o "jira" en el .mi-mesa.json'
+    if (falta) {
+      const guion = m.generador ?? 'el guion de la mesa'
+      return [
+        `No migré: el generador de mi-mesa no podría escribir la mesa. ${falta}.`,
+        `No se tocó nada: ${guion} sigue escribiéndola.`,
+        `Las credenciales de Jira las lee ${guion} de algún sitio: míralo y, si es un fichero, que tenga JIRA_URL, JIRA_EMAIL y JIRA_TOKEN y esté en la carpeta personal (~/…); después vuelve a llamar —si no está en ~/.config/*/jira.env, dile al usuario que añada "credenciales": "<esa ruta>" al .mi-mesa.json tras migrar—.`,
+        'O que el usuario ponga el token en /plugin → mi-mesa → Configure y el correo en /config, y vuelve a llamar.',
+      ].join(' ')
+    }
     if (pedido.team !== undefined) datos.team = pedido.team.trim()
     else {
-      const cfg = combinarJira(personal, { proyectos, ...(sitio ? { jira: sitio } : {}) }, cred?.cred)
-      if (!cfg || !cfg.token || !cfg.email) datos.sinTeam = 'no tengo con qué preguntarle a Jira (falta el correo o el token)'
+      if (!cfg) datos.sinTeam = 'no tengo con qué preguntarle a Jira'
       else {
         try {
           const cliente = clienteJira((url, init) => $.http.fetch(url, init), cfg)
@@ -1076,7 +1091,8 @@ export const register: Register = (on, options) => {
   configurado = typeof options.generador === 'string' ? options.generador.trim() : undefined
   personal = opcionesDe(options)
   conNombres = options.carreraConNombres === true
-  jiraBase = typeof options.jiraUrl === 'string' ? options.jiraUrl : undefined
+  // Ya reducida a su sitio: la URL pegada del navegador también abre tickets.
+  jiraBase = personal.url || undefined
   plantillaArranque = typeof options.fraseArrancar === 'string' ? options.fraseArrancar : undefined
 
   on('session.start', async ($, e, next) => {
