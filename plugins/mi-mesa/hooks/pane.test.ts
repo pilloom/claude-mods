@@ -1675,3 +1675,36 @@ test('al empezar, en un repo con su mesa el panel se abre solo', async ($, on) =
   await arranca($, on, ROOT)
   expect(titulos).toEqual(['Mi mesa · backend_lanzadera'])
 })
+
+
+test('la herramienta mesa regenera con el generador sin preguntar, y dice qué hizo', { options: CON_JIRA }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// la copia vieja')
+  const corridos = conGuion(on, disco)
+  const preguntas = contesta(on, 'Regenerar')
+  conJiraFalso(on)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa', accion: 'regenerar' } as never))
+  // Sin diálogo, sin guion: la escribe el generador del mod.
+  expect(preguntas).toEqual([])
+  expect(corridos.filter(c => c[0] === 'node')).toEqual([])
+  expect(disco.get(MESA_FILE) ?? '').toContain('**Generado** por `mi-mesa`')
+  expect(dicho).toMatch(/^Mesa regenerada con el generador de mi-mesa: 2 tickets en 2 hilos/)
+})
+
+test('la herramienta mesa repite el aviso si falta algo, y no escribe nada', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'], credenciales: '~/.config/equipo/jira.env' }))
+  conHome(on, '/home/yo')
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
+  expect(dicho).toMatch(/^No se regeneró la mesa: No encuentro ~\/\.config\/equipo\/jira\.env/)
+  expect(disco.get(MESA_FILE)).toEqual(MD)
+})
+
+test('en un repo con su guion, la herramienta mesa no lo corre: le da el comando a Claude', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion del repo')
+  const corridos = conGuion(on, disco)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
+  expect(dicho).toMatch(/su mesa la escribe su guion\. Córrelo tú: node scripts\/qa\/listar-mi-mesa\.js$/)
+  expect(corridos.filter(c => c[0] === 'node')).toEqual([])
+})

@@ -60,6 +60,10 @@
 - **El panel se abre solo donde hay algo de mi-mesa**, no en cualquier repo.
 - `/nota --quitar` sin texto ya no añade una nota «--quitar»; el post-it y los
   títulos de hilo se miden en columnas del terminal.
+- **La herramienta `mesa`** para que Claude regenere la mesa con el generador,
+  sin diálogo, en vez de correr el guion copiado del repo, que la pisaba con
+  el formato viejo cada vez que el flujo pedía regenerar. En un repo con guion
+  no lo corre: le da el comando a Claude.
 - README: instalación con el id `mi-mesa@rbsistemas`, dónde se pone el token,
   el orden real de la `↻`, «Lo que el mod no toca», y fuera dos frases que
   describían comportamiento viejo.

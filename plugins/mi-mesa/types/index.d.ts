@@ -138,6 +138,11 @@ export type Notas = {
   enGit?: boolean
 }
 
+/** Lo que recibe la herramienta `mesa` (desde la 1.15.0): solo regenerar. */
+export type MesaInput = {
+  accion?: 'regenerar'
+}
+
 /** Lo que la herramienta del mod recibe; `accion` la valida su esquema. */
 export type NotaInput = {
   accion?: 'anadir' | 'quitar' | 'listar'
@@ -260,5 +265,6 @@ declare module 'claude-code' {
    */
   interface McpToolInputs {
     'mcp__mi-mesa__nota': NotaInput
+    'mcp__mi-mesa__mesa': MesaInput
   }
 }

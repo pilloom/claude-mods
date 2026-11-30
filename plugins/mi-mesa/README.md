@@ -555,6 +555,28 @@ confirmar algo que va a fallar es pulsar dos veces para enterarse. Ese aviso se
 recalcula en cada ciclo de 15 s y se va solo al arreglarlo; el rojo de «lo que
 falló la última vez» es otro, y lo cambia la siguiente regeneración.
 
+### Que Claude la regenere
+
+La mesa es una foto, y el flujo de trabajo de cada repo pide regenerarla al
+crear un ticket, ponerle la etiqueta de un hilo, pasarlo a En curso o
+cerrarlo. Claude no puede pulsar la `↻`, así que corría el guion copiado del
+repo, y ese guion pisaba la mesa del generador con el formato viejo.
+
+Desde la 1.15.0 el mod le da a Claude la herramienta **`mesa`**
+(`mcp__mi-mesa__mesa`): regenera con el generador del mod, **sin diálogo**
+—se pide en cada cambio de estado—, y contesta en una frase:
+
+- `Mesa regenerada con el generador de mi-mesa: 12 tickets en 5 hilos…`
+- `No se regeneró la mesa: <lo que falta>`, el mismo aviso que sale en rojo.
+- En un repo que todavía genera con su guion: `… su mesa la escribe su guion.
+  Córrelo tú: node scripts/qa/listar-mi-mesa.js`. La herramienta **no** corre
+  el guion —eso es ejecutar código del repo—: se lo deja a Claude, con su
+  permiso de siempre.
+
+En el flujo de trabajo del repo basta con cambiar «corre
+`node scripts/qa/listar-mi-mesa.js`» por «regenera la mesa con la herramienta
+`mesa` de mi-mesa».
+
 ### Lo que el botón no ejecuta
 
 La ruta sale de un fichero **versionado**, así que quien pueda commitear
@@ -1005,7 +1027,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 173 tests
+claude plugin test .                # 176 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

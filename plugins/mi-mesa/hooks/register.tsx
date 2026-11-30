@@ -51,6 +51,8 @@ const MARGEN = 2
 const SONIDO = 'sounds/listo.wav'
 /** La herramienta del mod, como la nombra el motor y la llama el modelo. */
 const HERRAMIENTA = 'mcp__mi-mesa__nota'
+/** La herramienta con la que Claude regenera la mesa (1.15.0). */
+const HERRAMIENTA_MESA = 'mcp__mi-mesa__mesa'
 /** Cuántos de tus mensajes guarda y pinta el cuarto de abajo. */
 const ULTIMOS = 10
 /** Cola del historial que se lee: de sobra para sacar 10 de este repo entre los cuatro. */
@@ -568,6 +570,16 @@ async function regenerarDentro($: EngineInterface, root: string, cfg: ConfigJira
     await update($, regen, () => ({ fase: 'quieto' as const, ...fijo }))
     return
   }
+  await escribirMesa($, root, cfg)
+}
+
+/**
+ * Genera y escribe la mesa con el generador del mod, ya decidido: lo que hacen
+ * la ↻ tras confirmar y la herramienta `mesa`. Devuelve el error, si lo hubo,
+ * que además queda en rojo en el panel.
+ */
+async function escribirMesa($: EngineInterface, root: string, cfg: ConfigJira): Promise<string | undefined> {
+  const fijo = { interno: true as const }
   await update($, regen, () => ({ fase: 'corriendo' as const, ...fijo }))
   let error: string | undefined
   try {
@@ -584,6 +596,49 @@ async function regenerarDentro($: EngineInterface, root: string, cfg: ConfigJira
   }
   await update($, regen, () => ({ fase: 'quieto' as const, ...fijo, ...(error ? { error } : {}) }))
   await refresh($)
+  return error
+}
+
+/**
+ * Lo que hace la herramienta `mesa`: regenerar sin diálogo, para Claude.
+ *
+ * Existe porque el flujo de trabajo de cada repo le pide a Claude que regenere
+ * la mesa al crear un ticket, etiquetarlo, empezarlo o cerrarlo, y Claude no
+ * puede pulsar la ↻: corría el guion copiado del repo, que pisaba la mesa del
+ * generador con el formato viejo (1.15.0).
+ *
+ * Sin diálogo a propósito: se pide en cada cambio de estado, y una pregunta
+ * cada vez sería ruido. Lo que hace es lo de la ↻ tras decir que sí —leer
+ * Jira y escribir tu mesa—, y la llamada pasa por los permisos de herramientas
+ * del host. Lo que **no** hace es correr el guion de un repo: eso es ejecutar
+ * código, y se le devuelve a Claude el comando para que lo corra él, con su
+ * permiso de siempre. Todo se contesta en una frase que Claude te puede leer.
+ */
+async function regenerarPorClaude($: EngineInterface): Promise<string> {
+  if (pulsada) return 'Ya se está regenerando la mesa: espera a que acabe y vuelve a mirar.'
+  pulsada = true
+  try {
+    const { root } = await repoOf($)
+    await refreshGuion($, (await read($, mesa)).generador, true)
+    const prev = await read($, regen)
+    if (prev.fase !== 'quieto') return 'Ya se está regenerando la mesa: espera a que acabe y vuelve a mirar.'
+    if (prev.aviso) return `No se regeneró la mesa: ${prev.aviso}.`
+    if (!prev.interno) {
+      const argv = prev.guion ? comandoDe(prev.guion) : undefined
+      return argv
+        ? `Este repo no usa el generador de mi-mesa: su mesa la escribe su guion. Córrelo tú: ${argv.join(' ')}`
+        : `Este repo no tiene con qué generar la mesa: ni ${CONFIG_REPO}, ni Jira en /config, ni guion.`
+    }
+    const { cfg } = await resolverJira($)
+    if (!cfg) return 'No se regeneró la mesa: falta la configuración de Jira.'
+    const error = await escribirMesa($, root, cfg)
+    if (error) return `No se regeneró la mesa: ${error}`
+    const m = await read($, mesa)
+    const tickets = m.hilos.reduce((n, h) => n + h.tickets.filter(t => !t.contexto).length, 0)
+    return `Mesa regenerada con el generador de mi-mesa: ${tickets} tickets en ${m.hilos.length} hilos, en ${MESA_FILE}.`
+  } finally {
+    pulsada = false
+  }
 }
 
 /**
@@ -924,7 +979,7 @@ export const register: Register = (on, options) => {
         'que el panel «Mi mesa» pinta arriba. Úsala cuando te pidan apuntar, añadir',
         'o quitar una nota, un recordatorio o un post-it «en mi mesa» o «en el panel».',
         'No edites NOTAS.md a mano con Write ni con Edit, y no toques nunca',
-        'docs/MI-MESA.md: ese lo genera un guion y se reescribe entero.',
+        'docs/MI-MESA.md: esa la regenera la herramienta mesa y se reescribe entera.',
       ].join(' '),
       inputSchema: {
         type: 'object',
@@ -941,6 +996,26 @@ export const register: Register = (on, options) => {
           },
         },
         required: ['accion'],
+      },
+    })
+    // La que usa Claude para regenerar la mesa, en lugar del guion copiado del
+    // repo que el flujo de trabajo le manda correr (1.15.0).
+    await $.tool.register({
+      name: 'mesa',
+      isDeferred: false,
+      description: [
+        'Regenera docs/MI-MESA.md, la mesa de trabajo del panel «Mi mesa», con el generador del mod contra Jira.',
+        'Úsala cada vez que el flujo de trabajo pida regenerar la mesa —al crear un ticket, al ponerle la',
+        'etiqueta de un hilo, al pasarlo a En curso o al cerrarlo—, **en lugar de** correr',
+        'scripts/qa/listar-mi-mesa.js o tool/listar_mi_mesa.dart: ese guion reescribe la mesa con el',
+        'formato viejo. Si contesta que el repo usa su guion, entonces sí, corre el comando que dice.',
+        'Contesta en una frase qué pasó; si falta algo de configuración, díselo al usuario tal cual.',
+      ].join(' '),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          accion: { type: 'string', enum: ['regenerar'], description: 'Lo único que hace: regenerar la mesa' },
+        },
       },
     })
     await refresh($)
@@ -1000,6 +1075,8 @@ export const register: Register = (on, options) => {
     const accion = e.accion === 'anadir' || e.accion === 'quitar' ? e.accion : 'listar'
     return { result: await nota($, accion, e.texto ?? '') }
   })
+
+  on('tool.call', { tool: HERRAMIENTA_MESA }, async $ => ({ result: await regenerarPorClaude($) }))
 
   on('command.run', { command: 'nota' }, async ($, e) => {
     const args = (e.args ?? '').trim()
