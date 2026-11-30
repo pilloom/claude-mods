@@ -44,6 +44,11 @@ export type ConfigJira = {
    * pulso. Apagado, la mesa sale sin nombres, como siempre.
    */
   nombres?: boolean
+  /**
+   * La ruta de credenciales que nombra el `.mi-mesa.json` (desde la 1.15.0),
+   * solo cuando de ahí no salió el token: es lo que dice dónde se buscó.
+   */
+  credenciales?: string
 }
 
 /** Lo que llega de Jira de un issue, solo lo que se lee. */
@@ -555,8 +560,9 @@ const CAMPOS_PULSO = ['issuetype', 'assignee']
 /** Lo que falta o está mal en `/config`, en una frase; `undefined` si vale. */
 export function problemaDeConfig(cfg: ConfigJira): string | undefined {
   if (!/^https:\/\/[^\s/]+/u.test(cfg.url)) return 'La URL de Jira tiene que empezar por https://'
-  if (!cfg.email) return 'Falta el correo de Jira'
-  if (!cfg.token) return 'Falta el token de Jira'
+  const donde = cfg.credenciales ? `: ni en /config ni en ${cfg.credenciales}` : ''
+  if (!cfg.token) return `Falta el token de Jira${donde}`
+  if (!cfg.email) return `Falta el correo de Jira${donde}`
   if (cfg.proyectos.length === 0) return 'Falta el proyecto de Jira'
   const mala = [...cfg.proyectos, ...(cfg.enPausa ?? [])].find(p => !CLAVE_PROYECTO.test(p))
   if (mala !== undefined) return `«${mala}» no es una clave de proyecto (p. ej. ABC)`

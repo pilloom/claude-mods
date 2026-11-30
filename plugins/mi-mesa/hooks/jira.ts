@@ -61,7 +61,7 @@ export function base64(texto: string): string {
  * que el token esté mal, y es casi siempre eso.
  */
 export function explicar(status: number, cuerpo: string, que: string): string {
-  if (status === 401) return 'Jira no acepta el correo y el token de /config (401): revisa los dos'
+  if (status === 401) return 'Jira no acepta el correo y el token (401): revisa los de /config o los de tu fichero de credenciales'
   if (status === 403) return `Jira no te deja ${que} (403): la cuenta no tiene permiso`
   if (status === 404) return `Jira no encuentra ${que} (404): revisa la URL de /config`
   let detalle = ''

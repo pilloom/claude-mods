@@ -23,6 +23,8 @@ import {
 import { activos, generar } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
+import { combinarJira, CONFIG_REPO, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales } from './config'
+import type { ConfigDeRepo, Credenciales, OpcionesJira } from './config'
 
 const PANE = 'mi-mesa'
 const MESA_FILE = 'docs/MI-MESA.md'
@@ -135,29 +137,68 @@ let configurado: string | undefined
  * del guion, que no se actualiza con el mod. `undefined` si no se configuró;
  * mal configurado sí vale —que la `↻` diga qué falta es mejor que no salir—.
  */
-let jira: ConfigJira | undefined
 
-/** Lee de `/config` el Jira del generador; sin URL ni proyecto, no hay generador. */
-function jiraDe(options: Readonly<Record<string, unknown>>): ConfigJira | undefined {
-  const s = (k: string) => (typeof options[k] === 'string' ? (options[k] as string).trim() : '')
-  const url = s('jiraUrl')
-  // Varias claves desde la 1.12.0, separadas por comas o espacios: `LAN, PAG`.
-  const claves = (k: string) => [...new Set(s(k).toUpperCase().split(/[\s,;]+/u).filter(Boolean))]
-  const proyectos = claves('jiraProyecto')
-  if (!url || proyectos.length === 0) return undefined
-  return {
-    url,
-    email: s('jiraEmail'),
-    token: s('jiraToken'),
-    proyectos,
-    enPausa: claves('jiraProyectosEnPausa'),
-    team: s('jiraTeam'),
-    noHilos: s('etiquetasNoHilo')
-      .split(',')
-      .map(e => e.trim().toLowerCase())
-      .filter(Boolean),
-    nombres: options.carreraConNombres === true,
+/**
+ * Lo que `/config` dice del Jira, crudo (desde la 1.15.0). El Jira con el que
+ * se genera sale de juntarlo con el `.mi-mesa.json` del repo y su fichero de
+ * credenciales, en `resolverJira`: depende del repositorio de la sesión, así
+ * que no se puede decidir una vez en el `register`.
+ */
+let personal: OpcionesJira = opcionesDe({})
+
+/** El `$HOME` de la máquina, para la `~` de la ruta de credenciales. */
+let home: string | undefined
+
+async function casa($: EngineInterface): Promise<string | undefined> {
+  if (home !== undefined) return home || undefined
+  try {
+    const { exitCode, stdout } = await $.process.run(['sh', '-c', 'printf %s "$HOME"'])
+    home = exitCode === 0 ? stdout.trim() : ''
+  } catch {
+    home = ''
   }
+  return home || undefined
+}
+
+/** Lee un fichero de fuera del repo; si el motor no deja, con `cat`. */
+async function leerFuera($: EngineInterface, ruta: string): Promise<string | undefined> {
+  try {
+    if (await $.fs.exists(ruta)) return await $.fs.read(ruta)
+  } catch {
+    // Fuera de la raíz de la sesión el motor puede no dejar: se prueba con cat.
+  }
+  try {
+    const { exitCode, stdout } = await $.process.run(['cat', ruta])
+    return exitCode === 0 ? stdout : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * El Jira del generador para el repositorio de la sesión: `/config`, el
+ * `.mi-mesa.json` del repo y el fichero de credenciales que nombre, juntos
+ * por `combinarJira`. `error` si el `.mi-mesa.json` no se entiende.
+ */
+async function resolverJira($: EngineInterface): Promise<{ cfg?: ConfigJira; error?: string }> {
+  const { root } = await repoOf($)
+  let repo: ConfigDeRepo | undefined
+  try {
+    const f = `${root}/${CONFIG_REPO}`
+    if (await $.fs.exists(f)) repo = leerConfigDeRepo(await $.fs.read(f))
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) }
+  }
+  let cred: Credenciales | undefined
+  let ruta: string | undefined
+  if (repo?.credenciales && !personal.token) {
+    ruta = rutaDeCredenciales(repo.credenciales, root, await casa($))
+    const texto = ruta ? await leerFuera($, ruta) : undefined
+    if (texto !== undefined) cred = leerCredenciales(texto)
+  }
+  const cfg = combinarJira(personal, repo, cred)
+  // Si el token tenía que salir del fichero y no salió, el aviso dice dónde se buscó.
+  return { cfg: cfg && !cfg.token && repo?.credenciales ? { ...cfg, credenciales: repo.credenciales } : cfg }
 }
 
 /**
@@ -234,10 +275,14 @@ async function refreshGuion($: EngineInterface, enCabecera?: string): Promise<vo
   // mod, **antes** que la cabecera: la copia vieja del guion se sigue nombrando
   // en la cabecera de la mesa que escribe, y es justo la que hay que saltarse.
   const puesto = await buscarGuion($, [configurado])
-  const interno = puesto === undefined && jira !== undefined
+  const resuelto = puesto === undefined ? await resolverJira($) : {}
+  const interno = resuelto.cfg !== undefined
   const guion = puesto ?? (interno ? undefined : await buscarGuion($, [enCabecera, ...GUIONES]))
-  if (guion === prev.guion && interno === (prev.interno === true)) return
-  await update($, regen, r => ({ fase: r.fase, ...(r.error ? { error: r.error } : {}), guion, ...(interno ? { interno } : {}) }))
+  // Un `.mi-mesa.json` que no se entiende se dice donde se dicen los fallos de
+  // la ↻: callarlo dejaría corriendo el guion viejo sin saber por qué.
+  const error = resuelto.error ?? prev.error
+  if (guion === prev.guion && interno === (prev.interno === true) && error === prev.error) return
+  await update($, regen, r => ({ fase: r.fase, ...(error ? { error } : {}), guion, ...(interno ? { interno } : {}) }))
 }
 
 /** La primera de las rutas candidatas que se acepta y además está en disco. */
@@ -279,8 +324,13 @@ async function buscarGuion(
  */
 async function regenerar($: EngineInterface): Promise<void> {
   const { root } = await repoOf($)
+  // Lo que decide qué corre se mira otra vez al pulsar: un `.mi-mesa.json`
+  // recién escrito, o recién traído con un pull, cuenta sin esperar a que la
+  // mesa cambie.
+  await refreshGuion($, (await read($, mesa)).generador)
   const prev = await read($, regen)
-  if (prev.fase === 'quieto' && prev.interno && jira) return regenerarDentro($, root, jira)
+  const { cfg } = prev.interno ? await resolverJira($) : {}
+  if (prev.fase === 'quieto' && prev.interno && cfg) return regenerarDentro($, root, cfg)
   if (prev.fase !== 'quieto' || prev.guion === undefined) return
   const argv = comandoDe(prev.guion)
   if (argv === undefined) return
@@ -638,7 +688,7 @@ export const register: Register = (on, options) => {
   // El guion de la mesa, si se puso: lo normal es que no y manden la cabecera
   // del fichero y la convención. Se guarda crudo; `comandoDe` decide si vale.
   configurado = typeof options.generador === 'string' ? options.generador.trim() : undefined
-  jira = jiraDe(options)
+  personal = opcionesDe(options)
   conNombres = options.carreraConNombres === true
   jiraBase = typeof options.jiraUrl === 'string' ? options.jiraUrl : undefined
   plantillaArranque = typeof options.fraseArrancar === 'string' ? options.fraseArrancar : undefined

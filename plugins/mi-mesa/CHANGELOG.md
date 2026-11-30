@@ -18,6 +18,19 @@
 - El README recomienda el generador del mod para todo el equipo, y su ejemplo
   del panel está al día.
 
+### Configurar el repo una vez
+
+- Un `.mi-mesa.json` versionado en la raíz del repo dice sus `proyectos`, su
+  `team` y sus `etiquetasNoHilo`, y manda sobre `/config`, que es uno para
+  todos los repos.
+- Con `"credenciales": "~/.config/lanzadera/jira.env"`, el correo y el token
+  salen del fichero que cada persona ya tiene, si en `/config` no hay token.
+  Se lee como texto (`JIRA_URL`, `JIRA_EMAIL`, `JIRA_TOKEN`), sin ejecutarlo.
+- El token solo viaja a la URL que viene con él: el repo elige qué fichero se
+  lee, no adónde va el token.
+- Si falta el token, el aviso dice dónde se buscó; un `.mi-mesa.json` roto se
+  dice en rojo.
+
 ## [1.14.0] — 2026-11-27
 
 ### La instancia de Jira, por repositorio

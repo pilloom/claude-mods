@@ -42,13 +42,13 @@
       "type": "string",
       "default": "",
       "sensitive": true,
-      "description": "Generador del mod: un API token de Atlassian (id.atlassian.com → Seguridad → API tokens). Se guarda en el almacenamiento seguro, no en settings.json",
+      "description": "Generador del mod: un API token de Atlassian (id.atlassian.com → Seguridad → API tokens). Se guarda en el almacenamiento seguro, no en settings.json. Sin él, se usa el fichero de credenciales que nombre el .mi-mesa.json del repo (p. ej. ~/.config/lanzadera/jira.env)",
       "title": "Jira: API token"
     },
     "jiraProyecto": {
       "type": "string",
       "default": "",
-      "description": "Generador del mod: la clave del proyecto de Jira, p. ej. ABC, o varias separadas por comas (LAN, PAG, NOT) si el repo abarca varios espacios",
+      "description": "Generador del mod: la clave del proyecto de Jira, p. ej. ABC, o varias separadas por comas (LAN, PAG, NOT) si el repo abarca varios espacios. Un .mi-mesa.json en el repo manda sobre esto",
       "title": "Jira: proyectos"
     },
     "jiraProyectosEnPausa": {
@@ -60,7 +60,7 @@
     "jiraTeam": {
       "type": "string",
       "default": "",
-      "description": "Generador del mod, opcional: el UUID de tu Team (el que sale en la URL de la página del Team). Vacío: el proyecto entero. Por nombre no vale: Jira contesta 0 sin error",
+      "description": "Generador del mod, opcional: el UUID de tu Team (el que sale en la URL de la página del Team). Vacío: el proyecto entero. Por nombre no vale: Jira contesta 0 sin error. Un .mi-mesa.json en el repo manda sobre esto",
       "title": "Jira: Team (UUID)"
     },
     "etiquetasNoHilo": {

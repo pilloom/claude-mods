@@ -43,11 +43,12 @@ firma-digital (4)
 Nada obligatorio salvo para la mesa: el post-it y el sonido se añaden solos
 donde haya con qué.
 
-Para la mesa, **tu Jira en `/config` → mi-mesa** —URL, correo, token y
-proyecto—. Con eso la **`↻`** del panel escribe `docs/MI-MESA.md` en la raíz del
-repositorio de la sesión con el **generador del propio mod**, y cada versión
-nueva del mod lo trae al día: es el camino recomendado para todo el equipo. Ver
-[El generador del mod](#el-generador-del-mod).
+Para la mesa, el **generador del propio mod**: la **`↻`** del panel pide a Jira
+y escribe `docs/MI-MESA.md` en la raíz del repositorio de la sesión, y cada
+versión nueva del mod lo trae al día. Es el camino recomendado para todo el
+equipo, y con un `.mi-mesa.json` en el repo **nadie configura nada**: el repo
+dice su proyecto y su Team, y el correo y el token salen del `jira.env` que
+cada uno ya tiene. Ver [Configurar el repo una vez](#configurar-el-repo-una-vez).
 
 Los guiones que algunos repos llevan copiados (`scripts/qa/listar-mi-mesa.js`,
 `tool/listar_mi_mesa.dart`) **siguen funcionando**, pero no se actualizan con
@@ -558,7 +559,8 @@ antes del pulso se quedaba sin marcador ni carrera, y el panel no decía por
 qué. Desde la 1.10.0 el mod trae su propio generador, y cada versión nueva lo
 trae puesto.
 
-Se activa en `/config` → **mi-mesa**:
+Se activa con un [`.mi-mesa.json` en el repo](#configurar-el-repo-una-vez) o
+en `/config` → **mi-mesa**:
 
 | Campo | Qué poner |
 | --- | --- |
@@ -575,6 +577,54 @@ Con URL y proyecto puestos, la `↻` pregunta con lo que va a hacer delante
 Jira, escribe `docs/MI-MESA.md` y lo apunta en `.git/info/exclude`, porque la
 mesa es por persona. Si Jira falla —el token, la URL, un Team que no existe—,
 el error sale en rojo y **la mesa de antes se queda**.
+
+### Configurar el repo una vez
+
+Desde la 1.15.0 lo que es **del repositorio** va en un `.mi-mesa.json`
+versionado en su raíz, y lo que es **de cada persona** sale del fichero de
+credenciales que ya tenga:
+
+```json
+{
+  "proyectos": ["LAN"],
+  "team": "7d62bf4c-0211-44f8-8533-7c8f50da0fb6",
+  "etiquetasNoHilo": ["backend"],
+  "credenciales": "~/.config/lanzadera/jira.env"
+}
+```
+
+| Clave | Qué es |
+| --- | --- |
+| `proyectos` | las claves de Jira, en lista o separadas por comas |
+| `team` | el UUID del Team; `""` es el proyecto entero |
+| `etiquetasNoHilo` | se suman a las de `/config` |
+| `credenciales` | el fichero con `JIRA_URL`, `JIRA_EMAIL` y `JIRA_TOKEN` (o `JIRA_API_TOKEN`): `~/…`, absoluta o relativa al repo |
+
+Con eso, quien ya tiene su `jira.env` instala el mod, pulsa la `↻` y tiene su
+mesa. **Lo del repo manda sobre `/config`**, que es uno para todos los repos:
+con el proyecto en `/config`, el de un repo se colaba en otro. La pausa y la
+carrera con nombres siguen en `/config`, que son de cada persona.
+
+**El fichero de credenciales se lee como texto**: tres variables, con o sin
+`export` y con o sin comillas. No se ejecuta con `source` ni se expande
+`$ALGO`. Si en `/config` hay token, manda el de `/config` y el fichero no se
+lee.
+
+🔴 **El token solo viaja a la URL que viene con él.** La ruta de las
+credenciales la elige un fichero versionado, así que quien pueda commitear
+elige qué fichero se lee; lo que no elige es **adónde** se manda tu token. El
+de `/config` va a la URL de `/config`; el del fichero, a la `JIRA_URL` de ese
+mismo fichero —o a la de `/config` si el fichero no trae—. Por eso el
+`.mi-mesa.json` no tiene campo de URL.
+
+Si el token no aparece en ningún sitio, la `↻` lo dice con la ruta en la que lo
+buscó: `Falta el token de Jira: ni en /config ni en ~/.config/lanzadera/jira.env`.
+Un `.mi-mesa.json` que no es JSON también se dice, en rojo, en vez de correr
+el guion viejo en silencio.
+
+⚠️ **El token de `/config` no sale en `/config`**: es un campo sensible y la
+pantalla no lista esos. Se pone con `/plugin configure mi-mesa@<marketplace>`
+—o `mi-mesa@inline` si el mod está cargado desde su carpeta—.
 
 ### Varios proyectos, y los que están en pausa
 
@@ -900,7 +950,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 150 tests
+claude plugin test .                # 159 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

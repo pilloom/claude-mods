@@ -1483,3 +1483,60 @@ test('el panel pinta las subtareas debajo de su historia y el padre ajeno sin �
   expect(await ui.findAll({ type: 'Button', text: /^▷$/ })).toHaveLength(3)
   await ui.unmount()
 })
+
+
+/** Responde `$HOME` y nada más: ni git ni guiones. */
+function conHome(on: On, casa: string): void {
+  on('process.run', async (_, e) => {
+    const casaPedida = e.argv[0] === 'sh' && String(e.argv[2] ?? '').includes('$HOME') && !String(e.argv[2]).includes('history')
+    return {
+      value: { exitCode: casaPedida ? 0 : 1, stdout: casaPedida ? casa : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+    }
+  })
+}
+
+test('con .mi-mesa.json en el repo y el jira.env de cada uno, la ↻ genera sin tocar /config', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'], credenciales: '~/.config/equipo/jira.env' }))
+  disco.set('/home/yo/.config/equipo/jira.env', 'export JIRA_URL=https://equipo.atlassian.net\nexport JIRA_EMAIL=yo@equipo.test\nexport JIRA_TOKEN=del-fichero\n')
+  conHome(on, '/home/yo')
+  abre(on)
+  const preguntas = contesta(on, 'Regenerar')
+  const auth: string[] = []
+  on('http.fetch', async (_, e) => {
+    auth.push(String(e.init?.headers?.Authorization ?? ''))
+    return { value: { status: 401, ok: false, headers: {}, text: '{}' } }
+  })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  await ui.press({ key: 'regenerar' })
+  expect(preguntas).toEqual(['¿Regenerar la mesa con el generador de mi-mesa (equipo.atlassian.net · ABC)?'])
+  // El correo y el token del fichero, en base64, hacia la URL del fichero.
+  expect(auth[0]).toBe(`Basic ${btoa('yo@equipo.test:del-fichero')}`)
+  await ui.unmount()
+})
+
+test('un .mi-mesa.json roto se dice en el panel, no se calla', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, '{proyectos')
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /\.mi-mesa\.json no es JSON válido/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('si el repo nombra un jira.env que no está, el aviso dice dónde se buscó el token', { options: { jiraUrl: 'https://equipo.atlassian.net' } }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'], credenciales: '~/.config/equipo/jira.env' }))
+  conHome(on, '/home/yo')
+  abre(on)
+  contesta(on, 'Regenerar')
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  await ui.press({ key: 'regenerar' })
+  // El panel lo recorta a su ancho; el principio ya dice dónde mirar.
+  expect(await ui.find({ type: 'Text', text: /^Falta el token de Jira: ni en \/config ni en ~\/\.config/ })).toBeDefined()
+  await ui.unmount()
+})
