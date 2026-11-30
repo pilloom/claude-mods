@@ -800,7 +800,8 @@ export const register: Register = (on, options) => {
     const post = await read($, notas)
     const reg = await read($, regen)
     const mirilla = await read($, vista)
-    const total = m.hilos.reduce((n, hilo) => n + hilo.tickets.length, 0)
+    // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
+    const total = m.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
     // El ancho es el del cuerpo del Pane, que es lo que una barra o una regla
     // de ancho completo tiene que medir: el del viewport es el de la pantalla,
     // y con el panel acoplado al lado del transcript se pasa y la línea envuelve.
@@ -891,12 +892,14 @@ export const register: Register = (on, options) => {
            del borde derecho lo arranca. Dos columnas menos para la línea, que
            se rellena hasta el `▷`: así el botón queda siempre en el mismo
            sitio. La fila es el ámbito del hover, como la de cada nota. */
-        const tenue = t.mark === '·'
+        // El padre que no es tuyo va apagado, como lo que no has empezado: es
+        // contexto, no trabajo.
+        const tenue = t.mark === '·' || t.contexto === true
         // La instancia de la mesa manda: `/config` es una para todos los repos.
         const url = urlDeTicket(m.jira ?? jiraBase, t.key)
         const { antes, clave, despues } = trozosDeTicket(t, Math.max(1, width - 3))
         filas.push(
-          <Box key={t.key} flexDirection="row" flexShrink={0}>
+          <Box key={`${t.contexto ? 'contexto-' : ''}${t.key}`} flexDirection="row" flexShrink={0}>
             {/* Un arreglo y no un Fragment: el motor dibuja el Fragment como una
                 Box en columna, y la línea se partía en tres filas. */}
             {url && clave
@@ -924,16 +927,22 @@ export const register: Register = (on, options) => {
                   </Text>,
                 ]}
             <Text> </Text>
-            <Button
-              key={`arrancar-${t.key}`}
-              plain
-              dimColor
-              label="▷"
-              hover={{ color: 'green', bold: true }}
-              onPress={() => {
-                void arrancar($, t).catch(() => {})
-              }}
-            />
+            {/* El padre que no es tuyo no se arranca: en su sitio, un hueco del
+                mismo ancho para que la fila mida lo mismo que las demás. */}
+            {t.contexto ? (
+              <Text> </Text>
+            ) : (
+              <Button
+                key={`arrancar-${t.key}`}
+                plain
+                dimColor
+                label="▷"
+                hover={{ color: 'green', bold: true }}
+                onPress={() => {
+                  void arrancar($, t).catch(() => {})
+                }}
+              />
+            )}
           </Box>,
         )
       }

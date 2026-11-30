@@ -16,6 +16,23 @@ export type Ticket = {
   otherThreads: string
   /** Quién lo tiene, si no eres tú. Solo lo trae la mesa que escribe esa columna. */
   owner?: string
+  /**
+   * La clave del padre, en una subtarea (`↑LAN-2750` en la mesa, desde la
+   * 1.15.0).
+   */
+  padre?: string
+  /** Sus subtareas, hechas de cuántas (`[2/4]` en la mesa). */
+  progreso?: { hechas: number; total: number }
+  /**
+   * Un padre que **no** está en tu mesa, escrito solo para que sus subtareas
+   * tengan contexto (marca `↑`). No cuenta como ticket y no se arranca.
+   */
+  contexto?: true
+  /**
+   * Su rama en el árbol: `├` o `└` si cuelga del padre que tiene justo
+   * encima. Lo pone `parseMesa`, no la línea: depende de las de alrededor.
+   */
+  rama?: '├' | '└'
 }
 export type Hilo = { title: string; tickets: Ticket[] }
 export type Mesa = {
@@ -48,7 +65,7 @@ export type Mesa = {
   /**
    * Por qué la mesa no trae pulso, cuando lo dice (desde la 1.12.1): el
    * generador del mod lo escribe al pie, en «Lo que NO está aquí», como
-   * `⚠️ Sin pulso de la semana: …`. Solo si no hay `pulso`.
+   * `⚠ Sin pulso de la semana: …`. Solo si no hay `pulso`.
    */
   sinPulso?: string
 }

@@ -1454,3 +1454,32 @@ test('con la instancia en la mesa la clave abre aunque /config no tenga URL', as
   await pulsaClave($)
   expect(intentos).toEqual([['open', 'https://otra.atlassian.net/browse/LAN-2669']])
 })
+
+
+test('el panel pinta las subtareas debajo de su historia y el padre ajeno sin ▷', async ($, on) => {
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-11-30, para **X**.',
+    '',
+    '## pagos (3)',
+    '',
+    '```',
+    '▶  📖 LAN-10    ALTA Login con firma  [2/4]',
+    '▶  ✅ LAN-11    med  Validar firma  ↑LAN-10',
+    '↑  📖 LAN-20    med  Pagos recurrentes  → Ana',
+    '·  ✅ LAN-21    med  Reintentar cobro  ↑LAN-20',
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  // El padre de contexto ocupa fila, pero no es ticket tuyo.
+  expect(await ui.find({ type: 'Text', text: /3 tickets · 1 hilos/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Login con firma 2\/4/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  └ ▶ LAN-11 med  Validar firma/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  📖 LAN-20 med  Pagos recurrentes → Ana/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  └ · LAN-21 med  Reintentar cobro/ })).toBeDefined()
+  // Un ▷ por ticket tuyo: el padre de Ana no se arranca desde tu mesa.
+  expect(await ui.findAll({ type: 'Button', text: /^▷$/ })).toHaveLength(3)
+  await ui.unmount()
+})

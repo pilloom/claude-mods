@@ -11,13 +11,17 @@ acaba de contestar.
 × • Pedir las claves de staging a
     Marta antes del jueves
 × • El deploy del viernes no va
- MI MESA v1.8.1 · BACKEND_LANZADERA
-12 tickets · 5 hilos · 1-5/22 · generada 2026-10-08          ▲ ▼
+ MI MESA v1.15.0 · BACKEND_LANZADERA                          ↻
+12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
 
-origen-lan-2501 (3) — hoy
-▶ 🐞 LAN-2754 ALTA  La mesa no afirma dónde están los sin etiqueta
-· ✅ LAN-2762 med   Revisar la simetría del contrato del latido
+firma-digital (4)
+▶ 📖 LAN-2750 ALTA Login con firma digital 2/4                 ▷
+  ├ ▶ LAN-2763 med  Validar la firma del certificado           ▷
+  └ · LAN-2764 med  Guardar el certificado cifrado             ▷
+  📖 LAN-2740 med  Pagos recurrentes 1/3 → Marta
+  └ ▶ LAN-2771 med  Reintentar el cobro fallido                ▷
+▶ 🐞 LAN-2754 ALTA La mesa no afirma dónde están los sin etiq… ▷
 ────────────────────────────────────────────────────────────────
   21      18 (Tú)             11         7          3
   ▼       ▼                   ▼          ▼          ▼
@@ -39,17 +43,16 @@ origen-lan-2501 (3) — hoy
 Nada obligatorio salvo para la mesa: el post-it y el sonido se añaden solos
 donde haya con qué.
 
-Un `docs/MI-MESA.md` en la raíz del repositorio de la sesión, que es el fichero
-que **genera** el guion de la mesa de cada repo (`scripts/qa/listar-mi-mesa.js`
-en los de Node, `tool/listar_mi_mesa.dart` en los de Flutter). El mod no lo
-escribe él: lo lee, y la **`↻`** del panel corre ese guion por ti. En un repo
-que no lo tenga, el panel lo dice con el nombre del repo en lugar de salir en
-blanco.
-
-**Sin guion en el repo, o con una copia vieja que no escribe el pulso**, el mod
-trae el suyo desde la 1.10.0: pon tu Jira en `/config` y la `↻` escribe la mesa
-—con pulso y carrera— sin guion de por medio. Ver
+Para la mesa, **tu Jira en `/config` → mi-mesa** —URL, correo, token y
+proyecto—. Con eso la **`↻`** del panel escribe `docs/MI-MESA.md` en la raíz del
+repositorio de la sesión con el **generador del propio mod**, y cada versión
+nueva del mod lo trae al día: es el camino recomendado para todo el equipo. Ver
 [El generador del mod](#el-generador-del-mod).
+
+Los guiones que algunos repos llevan copiados (`scripts/qa/listar-mi-mesa.js`,
+`tool/listar_mi_mesa.dart`) **siguen funcionando**, pero no se actualizan con
+el mod: una copia vieja no escribe el pulso ni el árbol de subtareas. En un repo
+sin mesa, el panel lo dice con el nombre del repo en lugar de salir en blanco.
 
 El panel se abre solo al empezar la sesión, y a mano con `/mi-mesa`.
 
@@ -87,6 +90,49 @@ Dos cosas que **no** entran: las barras (`/clear`, `/continuar`), que son órden
 al host y no mensajes, y los mensajes de otros repos. El filtro por repositorio
 es **exacto, no por prefijo**: `backend_lanzadera` es prefijo de
 `backend_lanzadera_driver`, y filtrar por prefijo mezclaría dos de los repos.
+
+## Historias y sus subtareas
+
+Desde la 1.15.0 **cada subtarea sale debajo de su padre**, sangrada con `├` y
+`└`, y no al mismo nivel que las historias, las tareas y los errores:
+
+```
+▶ 📖 LAN-2750 ALTA Login con firma digital 2/4
+  ├ ▶ LAN-2763 med  Validar la firma del certificado
+  └ · LAN-2764 med  Guardar el certificado cifrado
+  📖 LAN-2740 med  Pagos recurrentes 1/3 → Marta
+  └ ▶ LAN-2771 med  Reintentar el cobro fallido
+```
+
+- **`2/4`** son las subtareas hechas del padre, de todas las que tiene, tuyas
+  o no. Sale en cualquier ticket con subtareas.
+- **La subtarea va al hilo de su padre**, no al de sus etiquetas. Jira no le
+  hereda las etiquetas, así que antes la subtarea sin etiquetar acababa en
+  «sin hilo», lejos de su historia.
+- **El padre que no es tuyo** —la historia es de otra persona y tú solo tienes
+  la subtarea— sale **apagado, sin marca de estado y sin `▷`**, solo como
+  contexto: no cuenta como ticket tuyo. Sin él, la subtarea suelta no diría a
+  qué pertenece.
+- La sangría ya dice que es subtarea, así que el `✅` no se repite; otro tipo
+  —una subtarea de error, `🐞`— sí se pinta.
+
+Se decide **por estructura**, como el resto del generador: es subtarea lo que
+Jira marca `issuetype.subtask`, y su padre es `parent`. En una historia
+`parent` es su **épica**, y eso no la cuelga de nada.
+
+**En el fichero** son tres cosas en la cola de la línea y una marca:
+
+```
+▶  📖 LAN-2750    ALTA Login con firma digital  [2/4]
+▶  ✅ LAN-2763    med  Validar la firma del certificado  ↑LAN-2750
+↑  📖 LAN-2740    med  Pagos recurrentes  [1/3]  → Marta
+```
+
+`[hechas/total]` va tras el resumen, `↑PADRE` en la subtarea y la marca `↑` en
+el padre de contexto. Un panel de antes de la 1.15.0 se salta la línea `↑` y
+deja los otros dos pegados al resumen, pero no pierde ningún ticket tuyo. Una
+subtarea que no va justo debajo de su padre —la mesa de un guion copiado que no
+las ordena— se pinta suelta con su `↑LAN-2750` al final.
 
 ## El marcador de la semana
 
@@ -578,7 +624,9 @@ Qué escribe:
 
 - **La mesa**: lo abierto que tienes asignado o creaste, sin épicas, agrupado
   por etiqueta. Cada ticket va una vez, en su hilo más grande, y los otros
-  salen con `+`. Lo que no tiene etiqueta va a `sin hilo`, y las etiquetas que
+  salen con `+`. Las subtareas van debajo de su padre y en su hilo, y el
+  padre que no es tuyo se pide aparte, por clave, para dar contexto (ver
+  [Historias y sus subtareas](#historias-y-sus-subtareas)). Lo que no tiene etiqueta va a `sin hilo`, y las etiquetas que
   empiezan por `bloqueado` o `blocked` marcan `🚧` en vez de hacer hilo.
 - **El pulso y la carrera**, con el contrato de arriba y las mismas cuentas
   que el guion de backend. Contra la misma instancia, el mismo proyecto y el
@@ -852,7 +900,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 142 tests
+claude plugin test .                # 150 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

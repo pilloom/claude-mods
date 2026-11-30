@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.15.0] — 2026-11-30
+
+### Las subtareas, debajo de su historia
+
+- Las subtareas salían al mismo nivel que las historias, las tareas y los
+  errores, con el mismo `✅` que una tarea, y no se sabía de qué historia eran.
+  Ahora cada subtarea va **debajo de su padre**, sangrada con `├` / `└`, y el
+  padre lleva `hechas/total` de sus subtareas.
+- **La subtarea va al hilo de su padre.** Jira no le hereda las etiquetas, y la
+  subtarea sin etiquetar acababa en «sin hilo», lejos de su historia.
+- **El padre que no es tuyo** sale apagado, sin marca y sin `▷`, como
+  contexto. El generador lo pide a Jira por clave; si no puede, lo arma con lo
+  que trae la subtarea.
+- En el fichero: `[2/4]` y `↑PADRE` en la cola de la línea y la marca `↑` en
+  el padre de contexto. Un panel anterior lee la mesa sin perder tickets.
+- El README recomienda el generador del mod para todo el equipo, y su ejemplo
+  del panel está al día.
+
 ## [1.14.0] — 2026-11-27
 
 ### La instancia de Jira, por repositorio

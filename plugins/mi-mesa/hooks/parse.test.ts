@@ -833,3 +833,53 @@ test('la instancia de Jira sale de la cabecera de la mesa, y solo de ahí', () =
   expect(parseMesa(cab('> Jira: https://rbsistemas.atlassian.net'), 1).jira).toBe('https://rbsistemas.atlassian.net')
   expect('jira' in parseMesa(cab(''), 1)).toBe(false)
 })
+
+
+const ARBOL = [
+  '## pagos (3)',
+  '',
+  '```',
+  '▶  📖 LAN-10    ALTA Login con firma digital  [2/4]  +sesiones  → Marta',
+  '▶  ✅ LAN-11    med  Validar firma  ↑LAN-10',
+  '·  🐞 LAN-12    baja Error al rotar  ↑LAN-10  +sesiones',
+  '↑  📖 LAN-20    med  Pagos recurrentes  [0/2]  → Ana',
+  '·  ✅ LAN-21    med  Reintentar cobro  ↑LAN-20',
+  '·  ✅ LAN-31    med  Suelta  ↑LAN-30',
+  '```',
+].join('\n')
+
+test('parseMesa lee el árbol: progreso, padre, contexto y ramas', () => {
+  const t = parseMesa(ARBOL, 1).hilos[0]?.tickets ?? []
+  expect(t.map(x => [x.key, x.mark, x.rama ?? '', x.padre ?? '', x.contexto ?? false])).toEqual([
+    ['LAN-10', '▶', '', '', false],
+    ['LAN-11', '▶', '├', 'LAN-10', false],
+    ['LAN-12', '·', '└', 'LAN-10', false],
+    ['LAN-20', '↑', '', '', true],
+    ['LAN-21', '·', '└', 'LAN-20', false],
+    // Su padre no está encima: sin rama, y la línea dice de quién es.
+    ['LAN-31', '·', '', 'LAN-30', false],
+  ])
+  expect(t[0]).toMatchObject({ summary: 'Login con firma digital', progreso: { hechas: 2, total: 4 }, otherThreads: '+sesiones', owner: 'Marta' })
+  expect(t[2]).toMatchObject({ summary: 'Error al rotar', otherThreads: '+sesiones' })
+})
+
+test('la línea del árbol: sangría, sin ✅ repetido, padre suelto con ↑, y nunca pasa del ancho', () => {
+  const t = parseMesa(ARBOL, 1).hilos[0]?.tickets ?? []
+  expect(lineaDeTicket(t[0]!, 80)).toMatch(/^▶ 📖 LAN-10 ALTA Login con firma digital 2\/4 → Marta$/)
+  expect(lineaDeTicket(t[1]!, 80)).toMatch(/^  ├ ▶ LAN-11 med  Validar firma$/)
+  // Un tipo que no es tarea sí se pinta: una subtarea de error lo dice.
+  expect(lineaDeTicket(t[2]!, 80)).toMatch(/^  └ · 🐞 LAN-12 baja Error al rotar$/)
+  expect(lineaDeTicket(t[3]!, 80)).toMatch(/^  📖 LAN-20 med  Pagos recurrentes 0\/2 → Ana$/)
+  expect(lineaDeTicket(t[5]!, 80)).toMatch(/Suelta ↑LAN-30$/)
+  for (const x of t) for (const w of [20, 30, 45, 80]) expect(anchoEnTerminal(lineaDeTicket(x, w))).toBeLessThanOrEqual(w - 1)
+  for (const x of t) {
+    const { antes, clave, despues } = trozosDeTicket(x, 60)
+    expect(clave).toBe(x.key)
+    expect(`${antes}${clave}${despues}`.trimEnd()).toBe(lineaDeTicket(x, 61))
+  }
+})
+
+test('un hilo con solo un padre de contexto no es un hilo', () => {
+  const md = ['## nada (0)', '', '```', '↑  📖 LAN-20    med  Pagos', '```'].join('\n')
+  expect(parseMesa(md, 1).hilos).toEqual([])
+})
