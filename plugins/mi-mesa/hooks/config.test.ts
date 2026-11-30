@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { combinarJira, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian } from './config'
+import { combinarJira, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian, urlDeJira } from './config'
 
 const VACIO = opcionesDe({})
 
@@ -81,7 +81,9 @@ test('el repo dice su sitio de Jira, y solo puede ser de Atlassian', () => {
     proyectos: ['TL'],
     jira: 'https://rbsistemas.atlassian.net',
   })
-  for (const malo of ['http://x.atlassian.net', 'https://atacante.example', 'https://x.atlassian.net.atacante.example', 'https://x.atlassian.net/ruta', 'https://x.atlassian.net:8443', 'https://@x.atlassian.net', 42, ''])
+  // La URL tal como se copia del navegador vale: se queda el sitio (1.17.1).
+  expect(leerConfigDeRepo('{"jira":"https://equipo.atlassian.net/jira/software/projects/TL/boards/1?x=1"}').jira).toBe('https://equipo.atlassian.net')
+  for (const malo of ['http://x.atlassian.net', 'https://atacante.example', 'https://x.atlassian.net.atacante.example', 'https://x.atlassian.net@atacante.example', 'https://x.atlassian.net:8443', 'https://@x.atlassian.net', 'https://x.atlassian.net\\@atacante.example', 42, ''])
     expect(() => leerConfigDeRepo(JSON.stringify({ proyectos: ['TL'], jira: malo }))).toThrow(/tiene que ser https:\/\/<sitio>\.atlassian\.net/)
   expect(sitioAtlassian('https://equipo.atlassian.net')).toBe('https://equipo.atlassian.net')
   expect(sitioAtlassian('https://equipo.atlassian.net.evil.io')).toBeUndefined()
@@ -112,4 +114,12 @@ test('misma cuenta, otro sitio: el token de /config va al sitio que dice el repo
 test('🔴 un ConfigDeRepo armado a mano tampoco saca el token de Atlassian', () => {
   const p = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraEmail: 'yo@a', jiraToken: 'mio' })
   expect(combinarJira(p, { proyectos: ['LAN'], jira: 'https://atacante.example' })?.url).toBe('https://a.atlassian.net')
+})
+
+test('la URL pegada del navegador vale en /config y en el jira.env: se queda el sitio', () => {
+  expect(opcionesDe({ jiraUrl: 'https://TransporteYucatan.atlassian.net/jira/ ' }).url).toBe('https://transporteyucatan.atlassian.net')
+  expect(leerCredenciales('JIRA_URL=https://e.atlassian.net/jira/your-work').url).toBe('https://e.atlassian.net')
+  // Un Jira que no es de Atlassian se deja como está, y lo juzga quien lo usa.
+  expect(urlDeJira('https://jira.empresa.mx/')).toBe('https://jira.empresa.mx')
+  expect(urlDeJira('https://jira.empresa.mx/jira')).toBe('https://jira.empresa.mx/jira')
 })

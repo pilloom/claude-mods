@@ -70,7 +70,12 @@ export type Datos = {
   sinTeam?: string
   /** Un fichero de credenciales de tu carpeta con la URL de ese sitio. */
   credenciales?: string
+  /** Los proyectos salieron de las claves de la mesa, no los dijo nadie. */
+  deducidos?: boolean
 }
+
+/** Con más proyectos que estos deducidos de la mesa, se avisa: el guion viejo listaba todos. */
+const MUCHOS = 3
 
 /** El `.mi-mesa.json` propuesto, en el orden en que se lee, y lo que conviene saber. */
 export function propuesta(d: Datos): { config: Record<string, unknown>; notas: string[] } {
@@ -91,6 +96,8 @@ export function propuesta(d: Datos): { config: Record<string, unknown>; notas: s
       )
     }
   }
+  if (d.deducidos && d.proyectos.length > MUCHOS)
+    notas.push(`Son ${d.proyectos.length} proyectos, sacados de las claves de tu mesa: deja solo los de este repo.`)
   if (!d.sitio) notas.push('No sé el sitio de Jira: añade "jira": "https://<sitio>.atlassian.net".')
   const config: Record<string, unknown> = { proyectos: d.proyectos, team }
   if (d.sitio) config.jira = d.sitio

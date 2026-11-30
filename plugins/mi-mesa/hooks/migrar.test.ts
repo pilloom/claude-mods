@@ -30,6 +30,12 @@ test('la propuesta: con Team visto, sin Team y elegido a mano', () => {
   expect(propuesta({ proyectos: ['TL'], team: '' }).notas.join(' ')).toMatch(/"jira": "https:\/\/<sitio>\.atlassian\.net"/)
 })
 
+test('con muchos proyectos sacados de la mesa, se avisa', () => {
+  const muchos = ['A', 'B', 'C', 'D']
+  expect(propuesta({ proyectos: muchos, sitio: 'https://r.atlassian.net', team: '', deducidos: true }).notas.join(' ')).toMatch(/^Son 4 proyectos/)
+  expect(propuesta({ proyectos: muchos, sitio: 'https://r.atlassian.net', team: '' }).notas).toEqual([])
+})
+
 test('el fichero se escribe con sangría y salto final, y lo pendiente nombra el guion', () => {
   expect(textoDe({ proyectos: ['TL'], team: '' })).toBe('{\n  "proyectos": [\n    "TL"\n  ],\n  "team": ""\n}\n')
   const p = pendientes('scripts/qa/listar-mi-mesa.js')

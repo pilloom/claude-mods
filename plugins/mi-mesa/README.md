@@ -595,9 +595,15 @@ Claude usa la herramienta **`migrar`** (`mcp__mi-mesa__migrar`), que:
    por `/config`; el Team, pidiéndole a Jira el de tus tickets abiertos, que es
    el UUID de verdad —si salen varios, dice cuál eligió—; y el
    `~/.config/*/jira.env` con la URL de ese sitio, si tienes uno.
-2. **Te lo enseña en un diálogo**. Solo si dices que sí lo escribe y regenera la
-   mesa con el generador del mod.
-3. **Le devuelve a Claude lo que queda**, que es distinto en cada repo: versionar
+2. **Comprueba que el generador podría escribir la mesa** —URL, correo y
+   token— **antes de preguntar**. Si falta algo, no escribe nada y le dice a
+   Claude qué falta y dónde ponerlo: tu guion sigue escribiendo la mesa hasta
+   que esté. (En la 1.17.0 escribía el fichero igual, y quien no tenía token en
+   `/config` se quedaba sin poder regenerar.)
+3. **Te lo enseña en un diálogo**, con avisos si propone más de tres proyectos
+   sacados de la mesa —el guion viejo listaba todos— o varios Teams. Solo si
+   dices que sí lo escribe y regenera la mesa con el generador del mod.
+4. **Le devuelve a Claude lo que queda**, que es distinto en cada repo: versionar
    el fichero, cambiar en `CLAUDE.md`, los docs del flujo o los hooks de
    `.claude/settings*.json` lo que mande correr el guion, y que el guion no
    pise la mesa (borrarlo, o que no escriba si existe `.mi-mesa.json`). Eso lo
@@ -639,7 +645,8 @@ commitear**, así que el mod se cuida de ellos (1.15.0):
   normal de menos de 16 KB y fuera del repo. Se lee como texto.
 - **El token solo a la URL que viene con él**, y una URL solo con un host
   limpio: `https://acme.atlassian.net@otro.example` no vale ni para generar ni
-  para abrir tickets.
+  para abrir tickets. Desde la 1.17.1, una URL de Atlassian copiada del
+  navegador (`https://acme.atlassian.net/jira/…`) se reduce a su sitio.
 - **Una mesa versionada no se reescribe**: si el repo ya tiene
   `docs/MI-MESA.md` en git, la `↻` lo dice en vez de meter tu mesa en el diff.
 - **Un Jira que no contesta** corta a los 60 s, como el guion, y deja la mesa
@@ -730,7 +737,8 @@ la URL de `/config` en los demás. El `"team": ""` evita que un Team de
 🔴 **El repo no puede mandar tu token fuera de Atlassian.** La ruta de las
 credenciales y el sitio los elige un fichero versionado, así que quien pueda
 commitear los elige. Por eso `jira` solo admite `https://<sitio>.atlassian.net`
-—sin ruta, sin puerto, sin `http`—: mandar el token a otro sitio de Atlassian
+—sin `http` ni otro puerto; lo que vaya detrás del sitio, como en la URL del
+navegador, se quita—: mandar el token a otro sitio de Atlassian
 es mandárselo a quien lo emitió. Cualquier otra cosa se dice en rojo y no se
 genera. Sin `jira`, el token de `/config` va a la URL de `/config`, y el del
 fichero a la `JIRA_URL` de ese mismo fichero —o a la de `/config` si el
