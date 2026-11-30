@@ -1053,7 +1053,7 @@ export const register: Register = (on, options) => {
       ? ''
       : reg.interno
         ? 'Sin pulso: pulsa la ↻ para generarlo con tu Jira'
-        : 'Sin pulso: pon tu Jira en /config → mi-mesa y la ↻ lo generará'
+        : 'Sin pulso: pon el Jira en .mi-mesa.json o en /config y pulsa la ↻'
     const cabecera =
       2 + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (pista || motivo ? 1 : 0)
     /**

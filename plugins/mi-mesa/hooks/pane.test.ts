@@ -829,7 +829,7 @@ test('sin pulso y sin Jira en /config, el panel dice cómo tenerlo', async ($, o
   abre(on)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
-  expect(await ui.find({ type: 'Text', text: /Sin pulso: pon tu Jira en \/config/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Sin pulso: pon el Jira en \.mi-mesa\.json o en \/config/ })).toBeDefined()
   await ui.unmount()
 })
 

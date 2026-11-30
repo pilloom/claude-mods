@@ -70,7 +70,7 @@ no casaba ninguna línea: el panel salía **en blanco teniendo la mesa delante**
 bien generada. Un panel vacío no distingue «no hay nada» de «no entendí nada».
 
 **De qué es cada ticket** lo dice el emoji entre la marca de estado y la clave
-—`🐞` error, `✅` tarea o subtarea, `📖` historia, `❔` un tipo que el guion no
+—`🐞` error, `✅` tarea o subtarea (bajo su padre, sin el `✅`: ver [Historias y sus subtareas](#historias-y-sus-subtareas)), `📖` historia, `❔` un tipo que el guion no
 conoce—, y lo escribe la **mesa**, no el mod: el panel pinta el emoji que venga,
 sin tabla propia. Así un tipo nuevo en Jira no obliga a tocar el mod, y lo que
 no puede pasar —que una línea con un emoji desconocido deje de entenderse y el
@@ -483,7 +483,7 @@ en la barra del título, pegada a su borde derecho, para correrlo sin salir de l
 sesión:
 
 ```
- MI MESA v1.8.1 · BACKEND_LANZADERA                 ↻
+ MI MESA v1.15.0 · BACKEND_LANZADERA                ↻
 2 tickets · 2 hilos · generada 2026-10-29
 ```
 
@@ -509,7 +509,7 @@ escape dejan todo como estaba. Y en un `-p`, donde no hay nadie a quien
 preguntar, no corre: eso es lo que se quiere antes de ejecutar algo que nadie va
 a ver.
 
-Mientras corre, el aviso entra en la propia barra —` MI MESA v1.8.1 · BACKEND_LANZADERA
+Mientras corre, el aviso entra en la propia barra —` MI MESA v1.15.0 · BACKEND_LANZADERA
 · REGENERANDO… `— y se queda con el sitio del botón: un control que se deja
 pulsar y no hace nada se pulsa tres veces. Al acabar, la mesa se relee en el
 momento. Si el guion falla, su primera línea de error sale debajo en
@@ -572,7 +572,7 @@ en `/config` → **mi-mesa**:
 | **Jira: Team (UUID)** | opcional. El UUID que sale en la URL de la página del Team. Vacío: el proyecto entero |
 | **Jira: etiquetas que no son hilo** | opcional, separadas por comas: áreas o componentes que no son un hilo de trabajo |
 
-Con URL y proyecto puestos, la `↻` pregunta con lo que va a hacer delante
+Con URL y proyecto —de `/config`, o del `.mi-mesa.json` y el fichero de credenciales—, la `↻` pregunta con lo que va a hacer delante
 —«¿Regenerar la mesa con el generador de mi-mesa (instancia · ABC)?»—, pide a
 Jira, escribe `docs/MI-MESA.md` y lo apunta en `.git/info/exclude`, porque la
 mesa es por persona. Si Jira falla —el token, la URL, un Team que no existe—,
@@ -656,7 +656,7 @@ que un servicio pausado no se olvide en silencio.
 
 | Lo que ves | Por qué | Qué hacer |
 | --- | --- | --- |
-| `Sin pulso: pon tu Jira en /config…` | la `↻` corre el guion del repo, y es una copia de antes del pulso | pon tu Jira en `/config` → mi-mesa |
+| `Sin pulso: pon el Jira en .mi-mesa.json o en /config…` | la `↻` corre el guion del repo, y es una copia de antes del pulso | un `.mi-mesa.json` en la raíz del repo, o tu Jira en `/config` → mi-mesa |
 | lo mismo, con el Jira ya puesto | «Guion que regenera la mesa» tiene algo escrito, y ese campo manda sobre el generador del mod | déjalo vacío |
 | `Sin pulso: pulsa la ↻ para generarlo con tu Jira` | el Jira está puesto, pero la mesa es de antes: la escribió un guion, o nadie ha pulsado la `↻` todavía; la mesa no se genera sola al abrir la sesión | pulsa la `↻` |
 | `Sin pulso: …` en color de aviso | el generador del mod escribió la mesa, pero el pulso falló, y ese es el motivo | lo que diga: el token, un ticket sin tipo, Jira caído |
@@ -667,8 +667,8 @@ fichero, que no abre nadie— o, con el Jira puesto y una mesa de antes, que
 falta pulsar la `↻`.
 
 Mientras la mesa no traiga pulso y no esté puesto el Jira, el panel lo dice en
-una línea apagada bajo la cuenta: `Sin pulso: pon tu Jira en /config → mi-mesa
-y la ↻ lo generará`.
+una línea apagada bajo la cuenta: `Sin pulso: pon el Jira en .mi-mesa.json o en /config
+y pulsa la ↻`.
 
 **Lo decide por estructura, no por nombre**, porque lo usan equipos con su
 propia instancia y en su idioma: lo hecho es `statusCategory`, la subtarea es
