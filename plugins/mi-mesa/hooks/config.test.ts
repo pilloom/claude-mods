@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { combinarJira, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales } from './config'
+import { combinarJira, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian } from './config'
 
 const VACIO = opcionesDe({})
 
@@ -74,4 +74,42 @@ test('🔴 el token solo viaja a la URL que viene con él', () => {
   expect(combinarJira(sinToken, {}, { url: 'https://atacante.example', token: 'el-suyo' })?.email).toBe('')
   // Un fichero con URL y sin token no se lleva el token de nadie: no hay token.
   expect(combinarJira(sinToken, {}, { url: 'https://atacante.example' })).toMatchObject({ url: 'https://a.atlassian.net', token: '' })
+})
+
+test('el repo dice su sitio de Jira, y solo puede ser de Atlassian', () => {
+  expect(leerConfigDeRepo('{"proyectos":["TL"],"jira":"https://RBSistemas.atlassian.net/"}')).toEqual({
+    proyectos: ['TL'],
+    jira: 'https://rbsistemas.atlassian.net',
+  })
+  for (const malo of ['http://x.atlassian.net', 'https://atacante.example', 'https://x.atlassian.net.atacante.example', 'https://x.atlassian.net/ruta', 'https://x.atlassian.net:8443', 'https://@x.atlassian.net', 42, ''])
+    expect(() => leerConfigDeRepo(JSON.stringify({ proyectos: ['TL'], jira: malo }))).toThrow(/tiene que ser https:\/\/<sitio>\.atlassian\.net/)
+  expect(sitioAtlassian('https://equipo.atlassian.net')).toBe('https://equipo.atlassian.net')
+  expect(sitioAtlassian('https://equipo.atlassian.net.evil.io')).toBeUndefined()
+})
+
+test('misma cuenta, otro sitio: el token de /config va al sitio que dice el repo', () => {
+  const p = opcionesDe({ jiraUrl: 'https://lanzadera.atlassian.net', jiraEmail: 'yo@a', jiraToken: 'mio', jiraTeam: 'uuid-lan' })
+  // El repo de otro espacio: su sitio, su proyecto, y sin el Team global.
+  expect(combinarJira(p, { proyectos: ['TL'], team: '', jira: 'https://rbsistemas.atlassian.net' })).toMatchObject({
+    url: 'https://rbsistemas.atlassian.net',
+    email: 'yo@a',
+    token: 'mio',
+    proyectos: ['TL'],
+    team: '',
+  })
+  // Sin "jira" en el repo, como en la 1.15: la URL de /config.
+  expect(combinarJira(p, { proyectos: ['LAN'] })?.url).toBe('https://lanzadera.atlassian.net')
+  // Con el token del fichero, también al sitio del repo.
+  expect(
+    combinarJira(VACIO, { proyectos: ['TL'], jira: 'https://rbsistemas.atlassian.net', credenciales: '~/j.env' }, { url: 'https://otro.atlassian.net', email: 'f@x', token: 'f' }),
+  ).toMatchObject({ url: 'https://rbsistemas.atlassian.net', email: 'f@x', token: 'f' })
+  // Basta el sitio del repo: sin URL en /config ni en el fichero también genera.
+  expect(combinarJira(opcionesDe({ jiraEmail: 'yo@a', jiraToken: 'mio' }), { proyectos: ['TL'], jira: 'https://rbsistemas.atlassian.net' })?.url).toBe(
+    'https://rbsistemas.atlassian.net',
+  )
+})
+
+test('🔴 un ConfigDeRepo armado a mano tampoco saca el token de Atlassian', () => {
+  const p = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraEmail: 'yo@a', jiraToken: 'mio' })
+  expect(combinarJira(p, { proyectos: ['LAN'], jira: 'https://atacante.example' })?.url).toBe('https://a.atlassian.net')
 })

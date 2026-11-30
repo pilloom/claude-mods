@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.16.0] — 2026-11-30
+
+### Un repo en otro sitio de Jira, con la misma cuenta
+
+- El `.mi-mesa.json` acepta `"jira": "https://<sitio>.atlassian.net"`: el
+  sitio de Jira del repo, que manda sobre la URL de `/config` y la del fichero
+  de credenciales. El token es de la cuenta de Atlassian y vale en todos sus
+  sitios; lo que cambia de un repo a otro es el sitio. Hasta ahora, con un
+  token en `/config`, un repo de otro espacio buscaba su proyecto en el sitio
+  de `/config`, y no había forma de evitarlo.
+- 🔴 Solo sitios de Atlassian: `https`, `*.atlassian.net`, sin ruta ni
+  puerto. Cualquier otro valor se dice en rojo y no se genera: el repo no
+  puede mandar el token a un servidor suyo.
+- Sin `jira`, todo igual que en la 1.15.0.
+- El README decía que `credenciales` admitía rutas absolutas o relativas al
+  repo; solo admite `~/…`, desde la 1.15.0.
+
 ## [1.15.0] — 2026-11-30
 
 ### Las subtareas, debajo de su historia

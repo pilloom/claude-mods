@@ -303,7 +303,7 @@ async function resolverJira($: EngineInterface, fresco = false): Promise<Resuelt
     problema ??
     (delRepo
       ? repo?.proyectos?.length
-        ? `Falta la URL de Jira: JIRA_URL en ${repo.credenciales ?? 'tu fichero de credenciales'}, o «Jira: URL» en /config`
+        ? `Falta la URL de Jira: "jira" en ${CONFIG_REPO}, JIRA_URL en ${repo.credenciales ?? 'tu fichero de credenciales'}, o «Jira: URL» en /config`
         : `${CONFIG_REPO} no dice ningún proyecto: añade "proyectos": ["ABC"]`
       : undefined)
   return { ...(cfg ? { cfg } : {}), delRepo, ...(aviso ? { aviso } : {}) }
