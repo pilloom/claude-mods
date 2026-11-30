@@ -24,7 +24,7 @@ import { activos, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
 import { combinarJira, CONFIG_REPO, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian } from './config'
-import { pendientes, propuesta, proyectosDe, teamDe, textoDe } from './migrar'
+import { pendientes, propuesta, proyectosDe, rutasDeCredencialesEn, teamDe, textoDe } from './migrar'
 import type { Datos } from './migrar'
 import type { ConfigDeRepo, Credenciales, OpcionesJira } from './config'
 
@@ -304,8 +304,12 @@ async function resolverJira($: EngineInterface, fresco = false): Promise<Resuelt
   if (cfg && !problema) return { cfg, delRepo }
   // Algo falta. Lo del fichero de credenciales va primero: es la causa más
   // probable de lo demás, y dice dónde mirar.
+  // Sin token en ningún sitio, en un repo que todavía guarda su guion viejo:
+  // ese guion sabía de dónde sacarlo, y se dice qué fichero apuntar (1.17.2).
+  const pista = !leido.aviso && cfg && !cfg.token && !repo?.credenciales ? await credencialesDelGuion($, root) : undefined
   const aviso =
     leido.aviso ??
+    (problema && pista ? `${problema}; o añade "credenciales": "${pista}" a ${CONFIG_REPO}, que es de donde lo leía el guion` : undefined) ??
     problema ??
     (delRepo
       ? repo?.proyectos?.length
@@ -648,30 +652,72 @@ async function regenerarPorClaude($: EngineInterface): Promise<string> {
 }
 
 /**
- * Un fichero de credenciales de tu carpeta (`~/.config/*\/jira.env`) cuya
- * `JIRA_URL` es la del sitio, como `~/…`; `undefined` si no hay.
- *
- * Solo para proponerlo en el `.mi-mesa.json`: es lo que la ↻ de quien no tiene
- * token en `/config` necesita, y el fichero que ya tiene el equipo suele estar
- * ahí. Se lee con las mismas guardas que al generar.
+ * El primer fichero con token que nombra el guion viejo del repo, como `~/…`.
+ * Solo para decirlo en el aviso: no se usa sin que el repo lo apunte.
  */
-async function credencialesDelSitio($: EngineInterface, root: string, sitio: string): Promise<{ ruta: string; cred: Credenciales } | undefined> {
+async function credencialesDelGuion($: EngineInterface, root: string): Promise<string | undefined> {
   const casaDe = await casa($)
-  if (!casaDe) return undefined
+  const guion = await buscarGuion($, [...GUIONES])
+  if (!casaDe || !guion) return undefined
   try {
-    const base = `${casaDe.replace(/\/+$/u, '')}/.config`
-    const { exitCode, stdout } = await $.process.run(
-      ['find', base, '-mindepth', '2', '-maxdepth', '2', '-name', 'jira.env', '-type', 'f'],
-      { timeoutMs: 5_000 },
-    )
-    if (exitCode !== 0) return undefined
-    for (const abs of stdout.split('\n').map(l => l.trim()).filter(Boolean).sort()) {
-      const ruta = `~${abs.slice(casaDe.replace(/\/+$/u, '').length)}`
-      const { cred } = await credencialesDe($, root, ruta)
-      if (cred?.url && sitioAtlassian(cred.url) === sitio) return { ruta, cred }
+    const f = `${root}/${guion}`
+    if (!(await dentro($, root, f))) return undefined
+    const st = await $.fs.stat(f, { resolve: true })
+    if (st.kind !== 'file' || st.size > 1_048_576) return undefined
+    for (const ruta of rutasDeCredencialesEn(await $.fs.read(f), casaDe)) {
+      if ((await credencialesDe($, root, ruta)).cred?.token) return ruta
     }
   } catch {
-    // Sin `find` o sin carpeta: no se propone ninguno.
+    // Sin guion legible no hay pista.
+  }
+  return undefined
+}
+
+/**
+ * Un fichero de credenciales con token para el sitio, como `~/…`; `undefined`
+ * si no hay. Primero los que nombra el código del guion —es de donde la mesa
+ * sacaba el token hasta ahora (1.17.2)—, después `~/.config/*\/jira.env`.
+ *
+ * Con sitio, vale el fichero cuya `JIRA_URL` es de ese sitio, o que no trae
+ * URL; sin sitio, el primero con token y URL de Atlassian, que lo da. Se lee
+ * con las mismas guardas que al generar.
+ */
+async function credencialesParaMigrar(
+  $: EngineInterface,
+  root: string,
+  sitio: string | undefined,
+  guion: string | undefined,
+): Promise<{ ruta: string; cred: Credenciales; sitio?: string } | undefined> {
+  const casaDe = await casa($)
+  if (!casaDe) return undefined
+  const base = casaDe.replace(/\/+$/u, '')
+  const candidatas: string[] = []
+  if (guion && comandoDe(guion) !== undefined) {
+    try {
+      const f = `${root}/${guion}`
+      if ((await dentro($, root, f)) && (await $.fs.exists(f))) {
+        const st = await $.fs.stat(f, { resolve: true })
+        if (st.kind === 'file' && st.size <= 1_048_576) candidatas.push(...rutasDeCredencialesEn(await $.fs.read(f), base))
+      }
+    } catch {
+      // Un guion que no se deja leer no aporta rutas.
+    }
+  }
+  try {
+    const { exitCode, stdout } = await $.process.run(
+      ['find', `${base}/.config`, '-mindepth', '2', '-maxdepth', '2', '-name', 'jira.env', '-type', 'f'],
+      { timeoutMs: 5_000 },
+    )
+    if (exitCode === 0)
+      candidatas.push(...stdout.split('\n').map(l => l.trim()).filter(Boolean).sort().map(abs => `~${abs.slice(base.length)}`))
+  } catch {
+    // Sin `find` o sin carpeta: quedan las del guion.
+  }
+  for (const ruta of [...new Set(candidatas)]) {
+    const { cred } = await credencialesDe($, root, ruta)
+    if (!cred?.token) continue
+    const suyo = cred.url ? sitioAtlassian(cred.url) : undefined
+    if (sitio ? !cred.url || suyo === sitio : suyo !== undefined) return { ruta, cred, ...(suyo ? { sitio: suyo } : {}) }
   }
   return undefined
 }
@@ -707,9 +753,12 @@ async function migrarPorClaude($: EngineInterface, pedido: { proyectos?: string;
     const proyectos = pedidos.length ? pedidos : proyectosDe(claves).length ? proyectosDe(claves) : personal.proyectos
     if (proyectos.length === 0)
       return 'No sé de qué proyecto de Jira es la mesa: no tiene tickets y /config no dice ninguno. Pregúntale al usuario la clave (p. ej. ABC) y vuelve a llamar con proyectos.'
-    const sitio = sitioAtlassian(m.jira ?? '') ?? sitioAtlassian(personal.url)
+    const conocido = sitioAtlassian(m.jira ?? '') ?? sitioAtlassian(personal.url)
+    // El fichero solo hace falta si /config no trae token; si lo trae, se
+    // propone igual: es el que usan los demás del repo.
+    const cred = await credencialesParaMigrar($, root, conocido, m.generador ?? (await read($, regen)).guion)
+    const sitio = conocido ?? cred?.sitio
     const datos: Datos = { proyectos, ...(sitio ? { sitio } : {}), ...(pedidos.length ? {} : { deducidos: true }) }
-    const cred = sitio ? await credencialesDelSitio($, root, sitio) : undefined
     if (cred) datos.credenciales = cred.ruta
     // Antes de proponer nada: ¿se podría generar con esto? Si no, no se escribe.
     // Con el .mi-mesa.json puesto la ↻ y la herramienta mesa dejan el guion por

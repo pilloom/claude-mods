@@ -23,6 +23,32 @@ export function proyectosDe(claves: readonly string[]): string[] {
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p)
 }
 
+/**
+ * Las rutas de ficheros de credenciales que nombra el código de un guion, como
+ * `~/…` (desde la 1.17.2).
+ *
+ * El guion de la mesa ya sabía de dónde sacar el token —un `.env` de jira-lite,
+ * un `jira.env`—, y `migrar` lo buscaba solo en `~/.config/*\/jira.env`: quien
+ * lo tenía en otro sitio se quedaba sin migrar. Se lee el código como texto,
+ * sin ejecutarlo: los literales que acaban en `.env`. Uno relativo cuenta como
+ * de la carpeta personal solo si el guion la nombra (`homedir()`, `HOME`).
+ * Lo que salga se comprueba después como cualquier fichero de credenciales.
+ */
+export function rutasDeCredencialesEn(codigo: string, casa: string): string[] {
+  const base = casa.replace(/\/+$/u, '')
+  const usaCasa = /homedir\s*\(|\bHOME\b|['"`]~\//u.test(codigo)
+  const rutas: string[] = []
+  for (const m of codigo.matchAll(/['"`]([^'"`\n$]*\.env)['"`]/gu)) {
+    const lit = (m[1] ?? '').trim()
+    let ruta: string | undefined
+    if (lit.startsWith('~/')) ruta = lit
+    else if (lit.startsWith(`${base}/`)) ruta = `~${lit.slice(base.length)}`
+    else if (!lit.startsWith('/') && !lit.startsWith('.') && usaCasa) ruta = `~/${lit.replace(/^\/+/u, '')}`
+    if (ruta && !ruta.split('/').includes('..') && !rutas.includes(ruta)) rutas.push(ruta)
+  }
+  return rutas
+}
+
 /** Un Team de Jira tal como viene en el campo: `{ id, name }` (o `title`). */
 function teamDeValor(v: unknown): { id: string; nombre?: string } | undefined {
   if (typeof v === 'string' && v) return { id: v }

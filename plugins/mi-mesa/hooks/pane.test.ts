@@ -1798,3 +1798,43 @@ test('la URL de /config pegada del navegador no impide generar', { options: { ..
   expect(dicho).toMatch(/^Mesa regenerada con el generador de mi-mesa/)
   expect(disco.get(MESA_FILE) ?? '').toContain('Jira: https://equipo.atlassian.net\n')
 })
+
+/** `$HOME` y el guion a la vez: `sh` contesta la casa, `find` nada y `node` escribe la mesa. */
+function conHomeYGuion(on: On, disco: Map<string, string>, casa: string): void {
+  on('process.run', async (_, e) => {
+    const argv = [...e.argv]
+    const casaPedida = argv[0] === 'sh' && String(argv[2] ?? '').includes('$HOME') && !String(argv[2]).includes('history')
+    if (argv[0] === 'node') pon(disco, MESA_FILE, MD2)
+    return {
+      value: { exitCode: casaPedida || argv[0] === 'node' ? 0 : 1, stdout: casaPedida ? casa : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+    }
+  })
+}
+
+test('migrar toma las credenciales del fichero que leía el guion', { options: { jiraUrl: 'https://equipo.atlassian.net/jira/' } }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, "const ENV = join(homedir(), 'Developer/equipo/jira-lite-mcp/.env')")
+  disco.set('/home/yo/Developer/equipo/jira-lite-mcp/.env', 'JIRA_URL=https://equipo.atlassian.net\nJIRA_EMAIL=yo@equipo.test\nJIRA_TOKEN=del-lite\n')
+  conHomeYGuion(on, disco, '/home/yo')
+  const preguntas = contesta(on, 'Crear y regenerar')
+  conJiraDeTeams(on)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar' } as never))
+  expect(preguntas).toHaveLength(1)
+  expect(JSON.parse(disco.get(`${ROOT}/.mi-mesa.json`) ?? '{}')).toEqual({
+    proyectos: ['LAN'],
+    team: '7d62bf4c-0211-44f8-8533-7c8f50da0fb6',
+    jira: 'https://equipo.atlassian.net',
+    credenciales: '~/Developer/equipo/jira-lite-mcp/.env',
+  })
+  expect(dicho).toMatch(/Mesa regenerada con el generador de mi-mesa/)
+})
+
+test('sin token, el aviso dice qué fichero leía el guion', { options: { jiraUrl: 'https://equipo.atlassian.net', jiraEmail: 'yo@equipo.test' } }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['LAN'], team: '' }))
+  disco.set(GUION, "const ENV = join(homedir(), 'Developer/equipo/jira-lite-mcp/.env')")
+  disco.set('/home/yo/Developer/equipo/jira-lite-mcp/.env', 'JIRA_URL=https://equipo.atlassian.net\nJIRA_TOKEN=del-lite\n')
+  conHomeYGuion(on, disco, '/home/yo')
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
+  expect(dicho).toMatch(/Falta el token de Jira.*; o añade "credenciales": "~\/Developer\/equipo\/jira-lite-mcp\/\.env" a \.mi-mesa\.json/)
+})

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { pendientes, propuesta, proyectosDe, teamDe, textoDe } from './migrar'
+import { pendientes, propuesta, proyectosDe, rutasDeCredencialesEn, teamDe, textoDe } from './migrar'
 
 test('los proyectos salen de las claves de la mesa, del más usado al menos', () => {
   expect(proyectosDe(['LAN-1', 'PAG-2', 'LAN-3', 'mal', 'X_Y-4'])).toEqual(['LAN', 'PAG', 'X_Y'])
@@ -34,6 +34,15 @@ test('con muchos proyectos sacados de la mesa, se avisa', () => {
   const muchos = ['A', 'B', 'C', 'D']
   expect(propuesta({ proyectos: muchos, sitio: 'https://r.atlassian.net', team: '', deducidos: true }).notas.join(' ')).toMatch(/^Son 4 proyectos/)
   expect(propuesta({ proyectos: muchos, sitio: 'https://r.atlassian.net', team: '' }).notas).toEqual([])
+})
+
+test('las rutas de credenciales que nombra el guion, como ~/', () => {
+  const js = "const ENV = join(homedir(), 'Developer/equipo/jira-lite-mcp/.env')\nconst otro = '/Users/yo/.config/a/jira.env'"
+  expect(rutasDeCredencialesEn(js, '/Users/yo/')).toEqual(['~/Developer/equipo/jira-lite-mcp/.env', '~/.config/a/jira.env'])
+  // Sin nombrar la carpeta personal, un relativo es del repo: no cuenta.
+  expect(rutasDeCredencialesEn("leer('config/.env')", '/Users/yo')).toEqual([])
+  // Ni rutas de otros, ni .., ni lo que se arma con variables.
+  expect(rutasDeCredencialesEn("homedir(); '/etc/.env'; '~/../x/.env'; `${dir}/.env`; '~/.config/l/jira.env'", '/Users/yo')).toEqual(['~/.config/l/jira.env'])
 })
 
 test('el fichero se escribe con sangría y salto final, y lo pendiente nombra el guion', () => {
