@@ -143,6 +143,12 @@ export type MesaInput = {
   accion?: 'regenerar'
 }
 
+/** Lo que recibe la herramienta `migrar` (1.17.0): lo que el usuario haya dicho. */
+export type MigrarInput = {
+  proyectos?: string
+  team?: string
+}
+
 /** Lo que la herramienta del mod recibe; `accion` la valida su esquema. */
 export type NotaInput = {
   accion?: 'anadir' | 'quitar' | 'listar'
@@ -266,5 +272,6 @@ declare module 'claude-code' {
   interface McpToolInputs {
     'mcp__mi-mesa__nota': NotaInput
     'mcp__mi-mesa__mesa': MesaInput
+    'mcp__mi-mesa__migrar': MigrarInput
   }
 }

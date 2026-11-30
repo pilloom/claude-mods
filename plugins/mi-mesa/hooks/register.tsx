@@ -23,7 +23,9 @@ import {
 import { activos, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
-import { combinarJira, CONFIG_REPO, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales } from './config'
+import { combinarJira, CONFIG_REPO, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian } from './config'
+import { pendientes, propuesta, proyectosDe, teamDe, textoDe } from './migrar'
+import type { Datos } from './migrar'
 import type { ConfigDeRepo, Credenciales, OpcionesJira } from './config'
 
 const PANE = 'mi-mesa'
@@ -53,6 +55,10 @@ const SONIDO = 'sounds/listo.wav'
 const HERRAMIENTA = 'mcp__mi-mesa__nota'
 /** La herramienta con la que Claude regenera la mesa (1.15.0). */
 const HERRAMIENTA_MESA = 'mcp__mi-mesa__mesa'
+/** La herramienta con la que Claude pasa un repo del guion al generador (1.17.0). */
+const HERRAMIENTA_MIGRAR = 'mcp__mi-mesa__migrar'
+/** Lo que hay que contestar para que `migrar` escriba el `.mi-mesa.json`. */
+const CREA = 'Crear y regenerar'
 /** Cuántos de tus mensajes guarda y pinta el cuarto de abajo. */
 const ULTIMOS = 10
 /** Cola del historial que se lee: de sobra para sacar 10 de este repo entre los cuatro. */
@@ -626,7 +632,7 @@ async function regenerarPorClaude($: EngineInterface): Promise<string> {
     if (!prev.interno) {
       const argv = prev.guion ? comandoDe(prev.guion) : undefined
       return argv
-        ? `Este repo no usa el generador de mi-mesa: su mesa la escribe su guion. Córrelo tú: ${argv.join(' ')}`
+        ? `Este repo todavía escribe la mesa con su guion, sin el árbol de subtareas ni la configuración por repo. Propónle al usuario pasarlo al generador con la herramienta migrar de mi-mesa; mientras no lo decida, córrelo tú: ${argv.join(' ')}`
         : `Este repo no tiene con qué generar la mesa: ni ${CONFIG_REPO}, ni Jira en /config, ni guion.`
     }
     const { cfg } = await resolverJira($)
@@ -636,6 +642,122 @@ async function regenerarPorClaude($: EngineInterface): Promise<string> {
     const m = await read($, mesa)
     const tickets = m.hilos.reduce((n, h) => n + h.tickets.filter(t => !t.contexto).length, 0)
     return `Mesa regenerada con el generador de mi-mesa: ${tickets} tickets en ${m.hilos.length} hilos, en ${MESA_FILE}.`
+  } finally {
+    pulsada = false
+  }
+}
+
+/**
+ * Un fichero de credenciales de tu carpeta (`~/.config/*\/jira.env`) cuya
+ * `JIRA_URL` es la del sitio, como `~/…`; `undefined` si no hay.
+ *
+ * Solo para proponerlo en el `.mi-mesa.json`: es lo que la ↻ de quien no tiene
+ * token en `/config` necesita, y el fichero que ya tiene el equipo suele estar
+ * ahí. Se lee con las mismas guardas que al generar.
+ */
+async function credencialesDelSitio($: EngineInterface, root: string, sitio: string): Promise<{ ruta: string; cred: Credenciales } | undefined> {
+  const casaDe = await casa($)
+  if (!casaDe) return undefined
+  try {
+    const base = `${casaDe.replace(/\/+$/u, '')}/.config`
+    const { exitCode, stdout } = await $.process.run(
+      ['find', base, '-mindepth', '2', '-maxdepth', '2', '-name', 'jira.env', '-type', 'f'],
+      { timeoutMs: 5_000 },
+    )
+    if (exitCode !== 0) return undefined
+    for (const abs of stdout.split('\n').map(l => l.trim()).filter(Boolean).sort()) {
+      const ruta = `~${abs.slice(casaDe.replace(/\/+$/u, '').length)}`
+      const { cred } = await credencialesDe($, root, ruta)
+      if (cred?.url && sitioAtlassian(cred.url) === sitio) return { ruta, cred }
+    }
+  } catch {
+    // Sin `find` o sin carpeta: no se propone ninguno.
+  }
+  return undefined
+}
+
+/**
+ * Lo que hace la herramienta `migrar` (1.17.0): proponer el `.mi-mesa.json` de
+ * un repo que todavía genera su mesa con un guion, escribirlo si se confirma y
+ * regenerar con el generador del mod.
+ *
+ * Averigua lo que puede sin preguntar —los proyectos por las claves de la mesa
+ * de ahora, el sitio por su cabecera o por `/config`, y el Team pidiéndole a
+ * Jira el de tus tickets abiertos, que es el UUID de verdad— y lo enseña en el
+ * diálogo antes de escribir nada: es un fichero versionado del repo. Lo que
+ * Claude haya preguntado al usuario (`proyectos`, `team`) manda.
+ *
+ * No toca el guion ni el flujo del repo: le devuelve a Claude la lista de lo
+ * que queda, que hace él en una rama.
+ */
+async function migrarPorClaude($: EngineInterface, pedido: { proyectos?: string; team?: string }): Promise<string> {
+  if (pulsada) return 'Se está regenerando la mesa: espera a que acabe y vuelve a llamar.'
+  pulsada = true
+  try {
+    const { root } = await repoOf($)
+    const fichero = `${root}/${CONFIG_REPO}`
+    if (await $.fs.exists(fichero))
+      return `Este repo ya tiene ${CONFIG_REPO}: la mesa la genera mi-mesa. Regenérala con la herramienta mesa.`
+    // La mesa de este repo, leída ahora: la herramienta puede llegar antes que
+    // el primer ciclo del panel.
+    await refresh($)
+    const m = await read($, mesa)
+    const claves = m.hilos.flatMap(h => h.tickets.filter(t => !t.contexto).map(t => t.key))
+    const pedidos = (pedido.proyectos ?? '').toUpperCase().split(/[\s,;]+/u).filter(p => /^[A-Z][A-Z0-9_]*$/u.test(p))
+    const proyectos = pedidos.length ? pedidos : proyectosDe(claves).length ? proyectosDe(claves) : personal.proyectos
+    if (proyectos.length === 0)
+      return 'No sé de qué proyecto de Jira es la mesa: no tiene tickets y /config no dice ninguno. Pregúntale al usuario la clave (p. ej. ABC) y vuelve a llamar con proyectos.'
+    const sitio = sitioAtlassian(m.jira ?? '') ?? sitioAtlassian(personal.url)
+    const datos: Datos = { proyectos, ...(sitio ? { sitio } : {}) }
+    const cred = sitio ? await credencialesDelSitio($, root, sitio) : undefined
+    if (cred) datos.credenciales = cred.ruta
+    if (pedido.team !== undefined) datos.team = pedido.team.trim()
+    else {
+      const cfg = combinarJira(personal, { proyectos, ...(sitio ? { jira: sitio } : {}) }, cred?.cred)
+      if (!cfg || !cfg.token || !cfg.email) datos.sinTeam = 'no tengo con qué preguntarle a Jira (falta el correo o el token)'
+      else {
+        try {
+          const cliente = clienteJira((url, init) => $.http.fetch(url, init), cfg)
+          const campo = await conTope($, REGEN_TIMEOUT, cliente.campoTeam(), 'Jira')
+          if (campo === undefined) datos.sinTeam = 'este Jira no tiene campo Team'
+          else {
+            const ps = proyectos.map(p => `"${p}"`).join(', ')
+            const jql = `project in (${ps}) AND (assignee = currentUser() OR reporter = currentUser()) AND statusCategory != Done`
+            const issues = await conTope($, REGEN_TIMEOUT, cliente.buscar(jql, [`customfield_${campo}`]), 'Jira')
+            const visto = teamDe(issues.map(i => (i.fields as Record<string, unknown>)[`customfield_${campo}`]))
+            if (visto) datos.visto = visto
+          }
+        } catch (err) {
+          datos.sinTeam = `Jira no contestó (${err instanceof Error ? err.message : String(err)})`
+        }
+      }
+    }
+    const { config, notas } = propuesta(datos)
+    const texto = textoDe(config)
+    const resumen = JSON.stringify(config)
+    let dicho: string | undefined
+    try {
+      dicho = await $.ui.ask(
+        `¿Crear ${CONFIG_REPO} con ${resumen} y regenerar la mesa con el generador de mi-mesa?${notas.length ? ` ${notas.join(' ')}` : ''}`,
+        { options: [CREA, 'Dejarlo'], header: 'Mi mesa' },
+      )
+    } catch {
+      dicho = undefined
+    }
+    if (dicho !== CREA)
+      return [`No se escribió nada. La propuesta era ${CONFIG_REPO} = ${resumen}.`, ...notas, 'Si el usuario la quiere con otros valores, vuelve a llamar con proyectos o team.'].join(' ')
+    if (!(await dentro($, root, fichero))) return `${CONFIG_REPO} sería un enlace que sale del repo: no se escribe.`
+    await $.fs.write(fichero, texto)
+    await refreshGuion($, m.generador, true)
+    const guion = m.generador
+    const r = await resolverJira($, true)
+    const hecho = `Escrito ${CONFIG_REPO}: ${resumen}.`
+    if (!r.cfg || r.aviso) return `${hecho} La mesa no se regeneró: ${r.aviso ?? 'falta la configuración de Jira'}. ${pendientes(guion)}`
+    const error = await escribirMesa($, root, r.cfg)
+    if (error) return `${hecho} La mesa no se regeneró: ${error} ${pendientes(guion)}`
+    const nueva = await read($, mesa)
+    const tickets = nueva.hilos.reduce((n, h) => n + h.tickets.filter(t => !t.contexto).length, 0)
+    return `${hecho} Mesa regenerada con el generador de mi-mesa: ${tickets} tickets en ${nueva.hilos.length} hilos. ${pendientes(guion)}`
   } finally {
     pulsada = false
   }
@@ -1008,13 +1130,32 @@ export const register: Register = (on, options) => {
         'Úsala cada vez que el flujo de trabajo pida regenerar la mesa —al crear un ticket, al ponerle la',
         'etiqueta de un hilo, al pasarlo a En curso o al cerrarlo—, **en lugar de** correr',
         'scripts/qa/listar-mi-mesa.js o tool/listar_mi_mesa.dart: ese guion reescribe la mesa con el',
-        'formato viejo. Si contesta que el repo usa su guion, entonces sí, corre el comando que dice.',
+        'formato viejo. Si contesta que el repo usa su guion, propón al usuario migrarlo con la herramienta',
+        'migrar; si no lo quiere, corre el comando que dice.',
         'Contesta en una frase qué pasó; si falta algo de configuración, díselo al usuario tal cual.',
       ].join(' '),
       inputSchema: {
         type: 'object',
         properties: {
           accion: { type: 'string', enum: ['regenerar'], description: 'Lo único que hace: regenerar la mesa' },
+        },
+      },
+    })
+    await $.tool.register({
+      name: 'migrar',
+      isDeferred: false,
+      description: [
+        'Pasa este repositorio del guion de la mesa (scripts/qa/listar-mi-mesa.js, tool/listar_mi_mesa.dart)',
+        'al generador de mi-mesa: propone el .mi-mesa.json —proyectos, sitio y Team, averiguados de la mesa',
+        'y de Jira—, se lo enseña al usuario en un diálogo y, si dice que sí, lo escribe y regenera la mesa.',
+        'Úsala cuando el usuario pida migrar la mesa o cuando la herramienta mesa diga que el repo usa su guion',
+        'y el usuario quiera pasarlo. Haz después, en una rama y con su visto bueno, lo que diga que queda.',
+      ].join(' '),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          proyectos: { type: 'string', description: 'Claves de proyecto de Jira, separadas por comas, si el usuario las dijo; si no, se deducen' },
+          team: { type: 'string', description: 'UUID del Team, o vacío para el proyecto entero, si el usuario lo dijo; si no, se pregunta a Jira' },
         },
       },
     })
@@ -1077,6 +1218,13 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.call', { tool: HERRAMIENTA_MESA }, async $ => ({ result: await regenerarPorClaude($) }))
+
+  on('tool.call', { tool: HERRAMIENTA_MIGRAR }, async ($, e) => ({
+    result: await migrarPorClaude($, {
+      ...(typeof e.proyectos === 'string' ? { proyectos: e.proyectos } : {}),
+      ...(typeof e.team === 'string' ? { team: e.team } : {}),
+    }),
+  }))
 
   on('command.run', { command: 'nota' }, async ($, e) => {
     const args = (e.args ?? '').trim()
@@ -1315,8 +1463,16 @@ export const register: Register = (on, options) => {
      * de aviso, porque es un fallo y no una pista. Y si no dice nada, la mesa
      * es de antes del generador y lo que falta es pulsar la `↻`.
      */
-    const motivo = !m.pulso && m.sinPulso ? `Sin pulso: ${m.sinPulso}` : ''
-    const pista = m.pulso || motivo
+    /**
+     * Desde la 1.17.0, la pista primero dice que la mesa la escribe un guion,
+     * si es así: sin `.mi-mesa.json`, actualizar el mod no cambiaba nada en
+     * esos repos y nadie se enteraba de que había otra cosa.
+     */
+    const migrable = !reg.interno && reg.guion !== undefined && !reg.aviso
+    const motivo = !migrable && !m.pulso && m.sinPulso ? `Sin pulso: ${m.sinPulso}` : ''
+    const pista = migrable
+      ? `La escribe ${reg.guion}, sin árbol: pídele a Claude «migra la mesa»`
+      : m.pulso || motivo
       ? ''
       : reg.interno
         ? 'Sin pulso: pulsa la ↻ para generarlo con tu Jira'
