@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.17.0] — 2026-11-30
+
+### Al actualizar: si tu repo genera la mesa con su guion
+
+Si tu mesa la escribe `scripts/qa/listar-mi-mesa.js` o `tool/listar_mi_mesa.dart`
+—el repo no tiene `.mi-mesa.json`—, actualizar el mod no cambia tu mesa: ese
+guion es una copia que no se actualiza. **Pídele a Claude «migra la mesa».**
+
+- **El panel lo dice**: en un repo así, una línea apagada —`La escribe
+  <guion>, sin árbol: pídele a Claude «migra la mesa»`— en lugar de la pista
+  del pulso.
+- **Herramienta `migrar`** (`mcp__mi-mesa__migrar`): propone el
+  `.mi-mesa.json` —proyectos por las claves de la mesa, sitio por su cabecera
+  o `/config`, Team pidiéndole a Jira el de tus tickets abiertos y el
+  `~/.config/*/jira.env` de ese sitio si lo hay—, lo enseña en un diálogo y,
+  si dices que sí, lo escribe y regenera. A Claude le devuelve lo que queda en
+  el repo (versionarlo, cambiar el flujo que manda correr el guion, que el
+  guion no pise la mesa), que hace en una rama con tu visto bueno.
+- **La herramienta `mesa`** ya no solo da el comando del guion: le dice a
+  Claude que proponga migrar y, mientras no se decida, que corra el guion.
+- No migra nada solo al abrir sesión: el fichero es del repo, y el Team
+  deducido puede no ser el bueno.
+
 ## [1.16.0] — 2026-11-30
 
 ### Un repo en otro sitio de Jira, con la misma cuenta

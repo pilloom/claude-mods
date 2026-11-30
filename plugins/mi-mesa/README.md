@@ -568,14 +568,46 @@ Desde la 1.15.0 el mod le da a Claude la herramienta **`mesa`**
 
 - `Mesa regenerada con el generador de mi-mesa: 12 tickets en 5 hilos…`
 - `No se regeneró la mesa: <lo que falta>`, el mismo aviso que sale en rojo.
-- En un repo que todavía genera con su guion: `… su mesa la escribe su guion.
-  Córrelo tú: node scripts/qa/listar-mi-mesa.js`. La herramienta **no** corre
-  el guion —eso es ejecutar código del repo—: se lo deja a Claude, con su
-  permiso de siempre.
+- En un repo que todavía genera con su guion: `… todavía escribe la mesa con
+  su guion… Propónle al usuario pasarlo al generador con la herramienta migrar;
+  mientras no lo decida, córrelo tú: node scripts/qa/listar-mi-mesa.js`. La
+  herramienta **no** corre el guion —eso es ejecutar código del repo—: se lo
+  deja a Claude, con su permiso de siempre.
 
 En el flujo de trabajo del repo basta con cambiar «corre
 `node scripts/qa/listar-mi-mesa.js`» por «regenera la mesa con la herramienta
 `mesa` de mi-mesa».
+
+### Migrar un repo que usa su guion
+
+Actualizar el mod no cambia nada en un repo cuya mesa escribe un guion copiado
+(`scripts/qa/listar-mi-mesa.js`, `tool/listar_mi_mesa.dart`): mientras no tenga
+`.mi-mesa.json`, la `↻` y Claude siguen corriendo ese guion, que no se
+actualiza con el mod y no tiene el árbol de subtareas. Desde la 1.17.0 el
+panel lo dice en una línea apagada —`La escribe scripts/qa/listar-mi-mesa.js,
+sin árbol: pídele a Claude «migra la mesa»`— y basta con eso: **pídele a
+Claude «migra la mesa»**.
+
+Claude usa la herramienta **`migrar`** (`mcp__mi-mesa__migrar`), que:
+
+1. **Propone el `.mi-mesa.json`** con lo que averigua sin preguntar: los
+   proyectos, por las claves de la mesa de ahora; el sitio, por su cabecera o
+   por `/config`; el Team, pidiéndole a Jira el de tus tickets abiertos, que es
+   el UUID de verdad —si salen varios, dice cuál eligió—; y el
+   `~/.config/*/jira.env` con la URL de ese sitio, si tienes uno.
+2. **Te lo enseña en un diálogo**. Solo si dices que sí lo escribe y regenera la
+   mesa con el generador del mod.
+3. **Le devuelve a Claude lo que queda**, que es distinto en cada repo: versionar
+   el fichero, cambiar en `CLAUDE.md`, los docs del flujo o los hooks de
+   `.claude/settings*.json` lo que mande correr el guion, y que el guion no
+   pise la mesa (borrarlo, o que no escriba si existe `.mi-mesa.json`). Eso lo
+   hace Claude en una rama y con tu visto bueno; el mod no toca ficheros
+   versionados del repo más allá del `.mi-mesa.json` que aceptaste.
+
+Si el proyecto o el Team que propone no son, díselo a Claude: los pasa a la
+herramienta y mandan sobre lo deducido. No migra nada solo al abrir sesión: el
+`.mi-mesa.json` es un fichero versionado de tu repo, y el Team deducido puede
+no ser el que quieres.
 
 ### Lo que el botón no ejecuta
 

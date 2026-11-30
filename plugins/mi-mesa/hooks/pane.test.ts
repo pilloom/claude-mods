@@ -1705,6 +1705,77 @@ test('en un repo con su guion, la herramienta mesa no lo corre: le da el comando
   disco.set(GUION, '// el guion del repo')
   const corridos = conGuion(on, disco)
   const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
-  expect(dicho).toMatch(/su mesa la escribe su guion\. Córrelo tú: node scripts\/qa\/listar-mi-mesa\.js$/)
+  expect(dicho).toMatch(/todavía escribe la mesa con su guion.*herramienta migrar.*córrelo tú: node scripts\/qa\/listar-mi-mesa\.js$/)
   expect(corridos.filter(c => c[0] === 'node')).toEqual([])
+})
+
+
+/** Un Jira que contesta el campo Team y el Team de tus tickets, para `migrar`. */
+function conJiraDeTeams(on: On): string[] {
+  const jqls: string[] = []
+  on('http.fetch', async (_, e) => {
+    const responde = (cuerpo: unknown) => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(cuerpo) } })
+    if (e.url.endsWith('/rest/api/3/field'))
+      return responde([{ id: 'customfield_10001', schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team', customId: 10001 } }])
+    if (e.url.endsWith('/rest/api/3/myself')) return responde({ accountId: 'yo', displayName: 'Yo' })
+    const body = e.init?.body
+    const jql = String((JSON.parse(typeof body === 'string' ? body : '{}') as { jql?: string }).jql ?? '')
+    jqls.push(jql)
+    if (jql.includes('statusCategory != Done') && !jql.includes('cf['))
+      return responde({ isLast: true, issues: [
+        { key: 'LAN-1', fields: { customfield_10001: { id: '7d62bf4c-0211-44f8-8533-7c8f50da0fb6', name: 'Backend' } } },
+        { key: 'LAN-2', fields: { customfield_10001: { id: '7d62bf4c-0211-44f8-8533-7c8f50da0fb6', name: 'Backend' } } },
+      ] })
+    return responde({ isLast: true, issues: [issue('LAN-2669', 'yo', { labels: ['pagos'] })] })
+  })
+  return jqls
+}
+
+test('en un repo con guion, el panel dice que la mesa la escribe el guion y cómo migrar', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion del repo')
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /^La escribe scripts\/qa\/listar-mi-mesa\.js, sin árbol/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Sin pulso/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('migrar propone el .mi-mesa.json con el Team de Jira, lo escribe al confirmar y regenera', { options: CON_JIRA }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion del repo')
+  conGuion(on, disco)
+  const preguntas = contesta(on, 'Crear y regenerar')
+  const jqls = conJiraDeTeams(on)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar' } as never))
+  // Los proyectos, de las claves de la mesa; el sitio, de /config; el Team, de Jira.
+  const esperado = { proyectos: ['LAN'], team: '7d62bf4c-0211-44f8-8533-7c8f50da0fb6', jira: 'https://equipo.atlassian.net' }
+  expect(preguntas[0]).toBe(`¿Crear .mi-mesa.json con ${JSON.stringify(esperado)} y regenerar la mesa con el generador de mi-mesa?`)
+  expect(jqls[0]).toBe('project in ("LAN") AND (assignee = currentUser() OR reporter = currentUser()) AND statusCategory != Done')
+  expect(JSON.parse(disco.get(`${ROOT}/.mi-mesa.json`) ?? '{}')).toEqual(esperado)
+  expect(disco.get(MESA_FILE) ?? '').toContain('**Generado** por `mi-mesa`')
+  expect(dicho).toMatch(/^Escrito \.mi-mesa\.json: .* Mesa regenerada con el generador de mi-mesa/)
+  expect(dicho).toMatch(/quién manda correr scripts\/qa\/listar-mi-mesa\.js/)
+})
+
+test('migrar sin confirmar no escribe nada y devuelve la propuesta', { options: CON_JIRA }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion del repo')
+  conGuion(on, disco)
+  contesta(on, 'Dejarlo')
+  conJiraDeTeams(on)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar', team: '' } as never))
+  expect(disco.has(`${ROOT}/.mi-mesa.json`)).toBe(false)
+  expect(disco.get(MESA_FILE)).toEqual(MD)
+  // El Team que dijo el usuario manda: ni se pregunta a Jira.
+  expect(dicho).toBe('No se escribió nada. La propuesta era .mi-mesa.json = {"proyectos":["LAN"],"team":"","jira":"https://equipo.atlassian.net"}. Si el usuario la quiere con otros valores, vuelve a llamar con proyectos o team.')
+})
+
+test('migrar en un repo que ya tiene .mi-mesa.json manda a la herramienta mesa', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['LAN'] }))
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar' } as never))
+  expect(dicho).toMatch(/ya tiene \.mi-mesa\.json/)
 })
