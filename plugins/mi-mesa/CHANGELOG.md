@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.2] — 2026-11-30
+
+- **`migrar` encuentra las credenciales donde las leía tu guion.** Solo
+  buscaba `~/.config/*/jira.env`, y un guion que sacaba el token del `.env` de
+  jira-lite (u otro fichero de tu carpeta) se quedaba sin migrar por «Falta el
+  token». Ahora lee el código del guion **como texto** —sin ejecutarlo—, toma
+  las rutas a `.env` de tu carpeta personal que nombra y propone la primera
+  con token en `"credenciales"`.
+- **Si ya migraste y falta el token**, el aviso dice qué fichero leía el guion:
+  `Falta el token de Jira…; o añade "credenciales": "~/…/jira-lite-mcp/.env" a
+  .mi-mesa.json`. No se usa solo: el fichero lo tiene que apuntar el repo.
+
 ## [1.17.1] — 2026-11-30
 
 - **`migrar` ya no deja sin mesa a quien no tiene token.** Escribía el

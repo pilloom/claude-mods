@@ -593,8 +593,10 @@ Claude usa la herramienta **`migrar`** (`mcp__mi-mesa__migrar`), que:
 1. **Propone el `.mi-mesa.json`** con lo que averigua sin preguntar: los
    proyectos, por las claves de la mesa de ahora; el sitio, por su cabecera o
    por `/config`; el Team, pidiéndole a Jira el de tus tickets abiertos, que es
-   el UUID de verdad —si salen varios, dice cuál eligió—; y el
-   `~/.config/*/jira.env` con la URL de ese sitio, si tienes uno.
+   el UUID de verdad —si salen varios, dice cuál eligió—; y el fichero de
+   credenciales: primero el que leía tu guion —un `.env` de jira-lite, un
+   `jira.env`, lo que nombre su código; se lee como texto, sin ejecutarlo—, y si
+   no, un `~/.config/*/jira.env` con la URL de ese sitio.
 2. **Comprueba que el generador podría escribir la mesa** —URL, correo y
    token— **antes de preguntar**. Si falta algo, no escribe nada y le dice a
    Claude qué falta y dónde ponerlo: tu guion sigue escribiendo la mesa hasta
