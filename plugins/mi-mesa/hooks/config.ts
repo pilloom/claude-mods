@@ -15,13 +15,19 @@
  *   el repo nombra (`"credenciales": "~/.config/lanzadera/jira.env"`), si en
  *   `/config` no hay token.
  *
- * 🔴 **El token solo viaja a la URL que viene con él.** La ruta de las
- * credenciales la elige un fichero versionado, así que quien pueda commitear
- * elige qué fichero se lee; lo que no puede elegir es **adónde** se manda el
- * token de nadie. Un token de `/config` va a la URL de `/config`; uno del
- * fichero, a la `JIRA_URL` de ese mismo fichero. El repo no tiene campo de URL
- * a propósito. Del fichero solo se leen tres variables, como texto: no se
- * ejecuta ni se expande nada.
+ * - **El sitio** (desde la 1.16.0): `"jira": "https://<sitio>.atlassian.net"`.
+ *   El token es de la **cuenta** de Atlassian, no del sitio: la misma cuenta
+ *   entra en su espacio y en los que la invitan, y lo que cambia de un repo a
+ *   otro es el sitio, que es del repo como el proyecto.
+ *
+ * 🔴 **El repo no elige adónde va el token, salvo a Atlassian.** La ruta de las
+ * credenciales y el sitio los elige un fichero versionado, así que quien pueda
+ * commitear los elige. Un token de `/config` va a la URL de `/config`; uno del
+ * fichero, a la `JIRA_URL` de ese mismo fichero; y el `jira` del repo solo
+ * puede ser `https://<sitio>.atlassian.net`: mandar el token a otro sitio de
+ * Atlassian es mandárselo a quien ya lo emitió, y no a un servidor del que
+ * commitea. Del fichero solo se leen tres variables, como texto: no se ejecuta
+ * ni se expande nada.
  */
 import type { ConfigJira } from './generador'
 
@@ -48,6 +54,17 @@ export type ConfigDeRepo = {
   noHilos?: string[]
   /** La ruta del fichero de credenciales: `~/…`, absoluta o relativa al repo. */
   credenciales?: string
+  /** El sitio de Jira del repo: solo `https://<sitio>.atlassian.net`. */
+  jira?: string
+}
+
+/** Un sitio de Jira Cloud: `https://<sitio>.atlassian.net`, sin ruta ni puerto. */
+const SITIO_ATLASSIAN = /^https:\/\/[a-z0-9][a-z0-9-]*\.atlassian\.net$/u
+
+/** El sitio normalizado —minúsculas, sin `/` final— o `undefined` si no es de Atlassian. */
+export function sitioAtlassian(valor: string): string | undefined {
+  const s = valor.trim().toLowerCase().replace(/\/+$/u, '')
+  return SITIO_ATLASSIAN.test(s) ? s : undefined
 }
 
 /** Lo que se lee del fichero de credenciales. */
@@ -102,6 +119,13 @@ export function leerConfigDeRepo(texto: string): ConfigDeRepo {
   const noHilos = etiquetasDe(o.etiquetasNoHilo)
   if (noHilos.length) out.noHilos = noHilos
   if (typeof o.credenciales === 'string' && o.credenciales.trim()) out.credenciales = o.credenciales.trim()
+  if (o.jira !== undefined) {
+    // Un sitio que no vale se dice, y no se genera: callarlo y usar el de
+    // /config pintaría la mesa de otro Jira sin que nadie lo note.
+    const sitio = typeof o.jira === 'string' ? sitioAtlassian(o.jira) : undefined
+    if (!sitio) throw new Error(`«jira» de ${CONFIG_REPO} tiene que ser https://<sitio>.atlassian.net, y es «${String(o.jira)}»`)
+    out.jira = sitio
+  }
   return out
 }
 
@@ -158,7 +182,10 @@ export function rutaDeCredenciales(ruta: string, home: string | undefined): stri
  * - Credenciales: el token de `/config` con su URL —y su correo, o si no el
  *   del fichero—; si no hay, el
  *   del fichero con **su** URL —o la de `/config` si el fichero no trae— y
- *   su correo. Nunca un token de un sitio con la URL de otro elegida por el
+ *   su correo.
+ * - Sitio: el `jira` del repo, si lo dice, manda sobre las dos URL. Solo
+ *   puede ser de Atlassian, y el token es de la cuenta: vale en todos sus
+ *   sitios. Nunca un token a una URL que no sea de Atlassian elegida por el
  *   repo.
  */
 export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Credenciales): ConfigJira | undefined {
@@ -183,6 +210,10 @@ export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Creden
     url = p.url || cred?.url || ''
     email = p.email || cred?.email || ''
   }
+  // Se vuelve a mirar aquí y no solo al leer el fichero: quien llame con un
+  // ConfigDeRepo armado a mano tampoco puede mandar el token fuera de Atlassian.
+  const sitio = repo?.jira ? sitioAtlassian(repo.jira) : undefined
+  if (sitio) url = sitio
   if (!url || proyectos.length === 0) return undefined
   return {
     url,

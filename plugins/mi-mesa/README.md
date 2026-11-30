@@ -662,7 +662,8 @@ credenciales que ya tenga:
 | `proyectos` | las claves de Jira, en lista o separadas por comas |
 | `team` | el UUID del Team; `""` es el proyecto entero |
 | `etiquetasNoHilo` | se suman a las de `/config` |
-| `credenciales` | el fichero con `JIRA_URL`, `JIRA_EMAIL` y `JIRA_TOKEN` (o `JIRA_API_TOKEN`): `~/…`, absoluta o relativa al repo |
+| `credenciales` | el fichero con `JIRA_URL`, `JIRA_EMAIL` y `JIRA_TOKEN` (o `JIRA_API_TOKEN`), en tu carpeta personal: `~/…` |
+| `jira` | el sitio de Jira del repo, `https://<sitio>.atlassian.net`; manda sobre la URL de `/config` y la del fichero (desde la 1.16.0) |
 
 Con eso, quien ya tiene su `jira.env` instala el mod, pulsa la `↻` y tiene su
 mesa. **Lo del repo manda sobre `/config`**, que es uno para todos los repos:
@@ -681,12 +682,27 @@ los tickets de otro equipo. El fichero va **en la raíz** del repo; si el mod
 encuentra uno más abajo —`scripts/qa/.mi-mesa.json`—, lo dice en rojo en vez
 de generar con lo de `/config`.
 
-🔴 **El token solo viaja a la URL que viene con él.** La ruta de las
-credenciales la elige un fichero versionado, así que quien pueda commitear
-elige qué fichero se lee; lo que no elige es **adónde** se manda tu token. El
-de `/config` va a la URL de `/config`; el del fichero, a la `JIRA_URL` de ese
-mismo fichero —o a la de `/config` si el fichero no trae—. Por eso el
-`.mi-mesa.json` no tiene campo de URL.
+**Un repo en otro sitio de Jira, con la misma cuenta.** El token es de tu
+cuenta de Atlassian, no de un sitio: la misma cuenta entra en tu espacio y en
+los que te invitan. Lo que cambia de un repo a otro es el **sitio**, y eso es
+del repo, como el proyecto:
+
+```json
+{ "proyectos": ["TL"], "team": "", "jira": "https://rbsistemas.atlassian.net" }
+```
+
+Con eso, el correo y el token de `/config` van a ese sitio en ese repo, y a
+la URL de `/config` en los demás. El `"team": ""` evita que un Team de
+`/config` filtre un proyecto que no lo tiene.
+
+🔴 **El repo no puede mandar tu token fuera de Atlassian.** La ruta de las
+credenciales y el sitio los elige un fichero versionado, así que quien pueda
+commitear los elige. Por eso `jira` solo admite `https://<sitio>.atlassian.net`
+—sin ruta, sin puerto, sin `http`—: mandar el token a otro sitio de Atlassian
+es mandárselo a quien lo emitió. Cualquier otra cosa se dice en rojo y no se
+genera. Sin `jira`, el token de `/config` va a la URL de `/config`, y el del
+fichero a la `JIRA_URL` de ese mismo fichero —o a la de `/config` si el
+fichero no trae—.
 
 Lo que falte se dice en rojo, antes de pulsar, con el sitio en que mirar:
 `No encuentro ~/.config/lanzadera/jira.env, que nombra .mi-mesa.json`,
