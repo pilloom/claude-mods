@@ -20,7 +20,7 @@ import {
   trozosDeTicket,
   urlDeTicket,
 } from './parse'
-import { activos, generar } from './generador'
+import { activos, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
 import { combinarJira, CONFIG_REPO, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales } from './config'
@@ -160,69 +160,151 @@ async function casa($: EngineInterface): Promise<string | undefined> {
   return home || undefined
 }
 
-/** Lee un fichero de fuera del repo; si el motor no deja, con `cat`. */
-async function leerFuera($: EngineInterface, ruta: string): Promise<string | undefined> {
+/**
+ * Un `.mi-mesa.json` que no está en la raíz —hasta tres carpetas por debajo,
+ * sin `node_modules` ni `.git`—, como ruta relativa; `undefined` si no hay.
+ *
+ * El `find` se guarda cinco minutos por repo: el ciclo de 15 s pasa por aquí
+ * y en un monorepo no es gratis. Al pulsar la ↻ (`fresco`) se mira de nuevo.
+ */
+const perdidas = new Map<string, { at: number; ruta?: string }>()
+async function configPerdida($: EngineInterface, root: string, fresco = false): Promise<string | undefined> {
+  const visto = perdidas.get(root)
+  if (!fresco && visto && Date.now() - visto.at < 300_000) return visto.ruta
+  let ruta: string | undefined
   try {
-    if (await $.fs.exists(ruta)) return await $.fs.read(ruta)
+    const { exitCode, stdout } = await $.process.run(
+      ['find', root, '-mindepth', '2', '-maxdepth', '4', '(', '-name', 'node_modules', '-o', '-name', '.git', ')', '-prune', '-o', '-name', CONFIG_REPO, '-print'],
+      { timeoutMs: 5_000 },
+    )
+    const primera = exitCode === 0 ? stdout.split('\n').find(l => l.trim()) : undefined
+    ruta = primera ? primera.trim().slice(root.replace(/\/+$/u, '').length + 1) : undefined
   } catch {
-    // Fuera de la raíz de la sesión el motor puede no dejar: se prueba con cat.
+    ruta = undefined
   }
+  perdidas.set(root, { at: Date.now(), ...(ruta ? { ruta } : {}) })
+  return ruta
+}
+
+/**
+ * Dónde cae de verdad una ruta, siguiendo enlaces; `undefined` si el motor no
+ * lo sabe (un test con el disco en memoria, una ruta que no se deja mirar).
+ */
+async function realDe($: EngineInterface, ruta: string): Promise<{ real?: string; enlace: boolean } | undefined> {
   try {
-    const { exitCode, stdout } = await $.process.run(['cat', ruta])
-    return exitCode === 0 ? stdout : undefined
+    const st = await $.fs.stat(ruta, { resolve: true })
+    return { enlace: st.isLink === true, ...(st.realPath ? { real: st.realPath } : {}) }
   } catch {
     return undefined
   }
 }
 
 /**
- * Un `.mi-mesa.json` que no está en la raíz —hasta tres carpetas por debajo,
- * sin `node_modules` ni `.git`—, como ruta relativa; `undefined` si no hay.
+ * Si `ruta` —un fichero del repo que el mod lee o escribe— se queda dentro del
+ * repo (desde la 1.15.0).
+ *
+ * 🔴 Un repo puede commitear `NOTAS.md` o `docs/MI-MESA.md` como **enlace
+ * simbólico**, y `$.fs` sigue los enlaces: un `NOTAS.md → ~/.config/…/jira.env`
+ * pintaba el token en el post-it —y la herramienta `nota` se lo pasaba al
+ * modelo—, y un `docs/MI-MESA.md → ~/.zshrc` hacía que la ↻ lo reescribiera.
+ * Así que no se toca nada que sea un enlace ni que, siguiendo los de las
+ * carpetas, caiga fuera de la raíz real del repo. Para un fichero que aún no
+ * existe se mira su carpeta, que es lo que decide dónde se escribiría.
  */
-async function configPerdida($: EngineInterface, root: string): Promise<string | undefined> {
-  try {
-    const { exitCode, stdout } = await $.process.run([
-      'find', root, '-mindepth', '2', '-maxdepth', '4',
-      '(', '-name', 'node_modules', '-o', '-name', '.git', ')', '-prune', '-o',
-      '-name', CONFIG_REPO, '-print',
-    ])
-    const primera = exitCode === 0 ? stdout.split('\n').find(l => l.trim()) : undefined
-    return primera ? primera.trim().slice(root.replace(/\/+$/u, '').length + 1) : undefined
-  } catch {
-    return undefined
+async function dentro($: EngineInterface, root: string, ruta: string): Promise<boolean> {
+  const raiz = (await realDe($, root))?.real ?? root
+  let mira = ruta
+  while (mira.length > root.length && !(await $.fs.exists(mira).catch(() => false))) {
+    mira = mira.slice(0, mira.lastIndexOf('/'))
   }
+  if (mira.length <= root.length) return true
+  const r = await realDe($, mira)
+  if (!r) return true
+  if (mira === ruta && r.enlace) return false
+  return r.real === undefined || r.real === raiz || r.real.startsWith(`${raiz}/`)
+}
+
+/** Lo que dice el fichero de credenciales que nombra el repo, o por qué no. */
+async function credencialesDe(
+  $: EngineInterface,
+  root: string,
+  ruta: string,
+): Promise<{ cred?: Credenciales; aviso?: string }> {
+  const abs = rutaDeCredenciales(ruta, await casa($))
+  if (!abs)
+    return ruta.startsWith('~/')
+      ? { aviso: `No sé cuál es tu carpeta personal para leer ${ruta}` }
+      : { aviso: `«credenciales» de ${CONFIG_REPO} tiene que ir en tu carpeta personal (~/…), y es «${ruta}»` }
+  try {
+    if (!(await $.fs.exists(abs))) return { aviso: `No encuentro ${ruta}, que nombra ${CONFIG_REPO}` }
+    const st = await $.fs.stat(abs, { resolve: true })
+    // Un fichero de verdad y pequeño: nada de dispositivos ni de lo que no
+    // acabe nunca de leerse.
+    if (st.kind !== 'file' || st.size > 16_384) return { aviso: `${ruta} no es un fichero de credenciales` }
+    const raiz = (await realDe($, root))?.real ?? root
+    const real = st.realPath ?? abs
+    if (real === raiz || real.startsWith(`${raiz}/`))
+      return { aviso: `${ruta} está dentro del repo: las credenciales van fuera, en tu carpeta personal` }
+    return { cred: leerCredenciales(await $.fs.read(abs)) }
+  } catch {
+    return { aviso: `No se pudo leer ${ruta}` }
+  }
+}
+
+/** Lo que `resolverJira` sabe del Jira de este repositorio. */
+type Resuelto = {
+  /** Con qué se generaría, si hay con qué. */
+  cfg?: ConfigJira
+  /** El repo tiene `.mi-mesa.json`: es del generador del mod, nunca del guion. */
+  delRepo: boolean
+  /** Lo que impide generar, dicho para arreglarlo; se pinta en rojo. */
+  aviso?: string
 }
 
 /**
  * El Jira del generador para el repositorio de la sesión: `/config`, el
  * `.mi-mesa.json` del repo y el fichero de credenciales que nombre, juntos
- * por `combinarJira`. `error` si el `.mi-mesa.json` no se entiende.
+ * por `combinarJira`.
+ *
+ * Con `.mi-mesa.json` el repo es del generador, esté completo o no: lo que
+ * falte se dice en `aviso` en vez de volver callado al guion viejo, que es
+ * justo lo que el fichero vino a dejar atrás.
  */
-async function resolverJira($: EngineInterface): Promise<{ cfg?: ConfigJira; error?: string }> {
+async function resolverJira($: EngineInterface, fresco = false): Promise<Resuelto> {
   const { root } = await repoOf($)
   let repo: ConfigDeRepo | undefined
+  const f = `${root}/${CONFIG_REPO}`
   try {
-    const f = `${root}/${CONFIG_REPO}`
-    if (await $.fs.exists(f)) repo = leerConfigDeRepo(await $.fs.read(f))
+    if (await $.fs.exists(f)) {
+      if (!(await dentro($, root, f))) return { delRepo: true, aviso: `${CONFIG_REPO} es un enlace que sale del repo: no se lee` }
+      repo = leerConfigDeRepo(await $.fs.read(f))
+    }
   } catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) }
+    return { delRepo: true, aviso: err instanceof Error ? err.message : String(err) }
   }
   if (!repo) {
-    // Uno fuera de la raíz no se lee, y sin avisar la mesa sale con el proyecto
-    // y el Team de /config, que es global: los tickets de otro repo.
-    const perdido = await configPerdida($, root)
-    if (perdido) return { error: `Hay un ${CONFIG_REPO} en ${perdido}: muévelo a la raíz del repo, que es donde se lee` }
+    // Uno fuera de la raíz no se lee, y sin avisar la mesa saldría con el
+    // proyecto y el Team de /config, que es global: los tickets de otro equipo.
+    const perdido = await configPerdida($, root, fresco)
+    if (perdido)
+      return { delRepo: false, aviso: `Hay un ${CONFIG_REPO} en ${perdido}: muévelo a la raíz del repo, que es donde se lee` }
   }
-  let cred: Credenciales | undefined
-  let ruta: string | undefined
-  if (repo?.credenciales) {
-    ruta = rutaDeCredenciales(repo.credenciales, root, await casa($))
-    const texto = ruta ? await leerFuera($, ruta) : undefined
-    if (texto !== undefined) cred = leerCredenciales(texto)
-  }
-  const cfg = combinarJira(personal, repo, cred)
-  // Si el token tenía que salir del fichero y no salió, el aviso dice dónde se buscó.
-  return { cfg: cfg && !cfg.token && repo?.credenciales ? { ...cfg, credenciales: repo.credenciales } : cfg }
+  const leido = repo?.credenciales ? await credencialesDe($, root, repo.credenciales) : {}
+  const cfg = combinarJira(personal, repo, leido.cred)
+  const problema = cfg ? problemaDeConfig(cfg) : undefined
+  const delRepo = repo !== undefined
+  if (cfg && !problema) return { cfg, delRepo }
+  // Algo falta. Lo del fichero de credenciales va primero: es la causa más
+  // probable de lo demás, y dice dónde mirar.
+  const aviso =
+    leido.aviso ??
+    problema ??
+    (delRepo
+      ? repo?.proyectos?.length
+        ? `Falta la URL de Jira: JIRA_URL en ${repo.credenciales ?? 'tu fichero de credenciales'}, o «Jira: URL» en /config`
+        : `${CONFIG_REPO} no dice ningún proyecto: añade "proyectos": ["ABC"]`
+      : undefined)
+  return { ...(cfg ? { cfg } : {}), delRepo, ...(aviso ? { aviso } : {}) }
 }
 
 /**
@@ -251,7 +333,7 @@ async function repoOf($: EngineInterface): Promise<{ root: string; repo: string;
 // Relee solo si el fichero cambió: listar-mi-mesa.js lo reescribe entero.
 async function refresh($: EngineInterface): Promise<void> {
   await leerVersion($)
-  const { repo, file } = await repoOf($)
+  const { repo, root, file } = await repoOf($)
   try {
     if (!(await $.fs.exists(file))) {
       await update($, mesa, () => ({ ...EMPTY, repo, error: `No hay ${MESA_FILE} en ${repo}` }))
@@ -260,9 +342,20 @@ async function refresh($: EngineInterface): Promise<void> {
       await refreshGuion($)
       return
     }
+    if (!(await dentro($, root, file))) {
+      await update($, mesa, () => ({ ...EMPTY, repo, error: `${MESA_FILE} es un enlace que sale del repo: no se lee` }))
+      return
+    }
     const { mtimeMs } = await $.fs.stat(file)
     const prev = await read($, mesa)
-    if (mtimeMs === prev.mtimeMs && prev.repo === repo && !prev.error) return
+    if (mtimeMs === prev.mtimeMs && prev.repo === repo && !prev.error) {
+      // La mesa no cambió, pero lo que decide la ↻ sí puede: un
+      // `.mi-mesa.json` movido, arreglado o traído con un pull, o el fichero de
+      // credenciales recién creado. Se mira en cada ciclo para que el aviso se
+      // vaya solo cuando ya no toca.
+      await refreshGuion($, prev.generador)
+      return
+    }
     const text = await $.fs.read(file)
     const leida = parseMesa(text, mtimeMs)
     await update($, mesa, () => ({ ...leida, repo }))
@@ -278,35 +371,42 @@ async function refresh($: EngineInterface): Promise<void> {
 }
 
 /**
- * Deja en el atom la ruta del guion que regenera la mesa de este repositorio.
+ * Deja en el atom qué corre la ↻ en este repositorio, y lo que lo impide.
  *
- * Tres fuentes, en este orden: lo que se haya puesto en `/config`, lo que la
- * cabecera del fichero generado dice que lo escribió, y la convención de los
- * repositorios de la casa. La primera que exista en disco y pase `comandoDe`
- * es la que queda; si no pasa ninguna, no hay guion y el panel no pinta el
+ * Por orden: el guion de `/config`, que es explícito; después el generador del
+ * mod —con `.mi-mesa.json` en el repo siempre, y si no con lo de `/config`—,
+ * **antes** que la cabecera, porque una copia vieja del guion se sigue
+ * nombrando en la cabecera de la mesa que escribe y es justo la que hay que
+ * saltarse; y por último la cabecera y la convención. Si no queda nada, no hay
  * botón, que es mejor que un control que no puede hacer nada.
  *
- * Se resuelve aquí y no al dibujar porque mirar el disco en cada redibujado se
- * paga, y lo que se busca no cambia de un dibujado al siguiente.
+ * `aviso` es lo que impide generar —falta el token, el `.mi-mesa.json` no se
+ * entiende o está fuera de la raíz— y se calcula entero cada vez: se va solo
+ * cuando se arregla. `error` es otra cosa, lo que falló la última vez que se
+ * corrió, y ese solo lo cambia la siguiente vez que se corra.
  */
-async function refreshGuion($: EngineInterface, enCabecera?: string): Promise<void> {
-  const prev = await read($, regen)
+async function refreshGuion($: EngineInterface, enCabecera?: string, fresco = false): Promise<void> {
   // Con una confirmación abierta o un guion corriendo no se le cambia el guion
   // debajo: el `refresh` de después de regenerar pasa por aquí, y lo que se
   // está ejecutando —o lo que se acaba de preguntar— manda.
-  if (prev.fase !== 'quieto') return
-  // El guion de `/config` manda, que es explícito; después el generador del
-  // mod, **antes** que la cabecera: la copia vieja del guion se sigue nombrando
-  // en la cabecera de la mesa que escribe, y es justo la que hay que saltarse.
+  if ((await read($, regen)).fase !== 'quieto') return
   const puesto = await buscarGuion($, [configurado])
-  const resuelto = puesto === undefined ? await resolverJira($) : {}
-  const interno = resuelto.cfg !== undefined
+  const r: Resuelto = puesto === undefined ? await resolverJira($, fresco) : { delRepo: false }
+  const interno = puesto === undefined && (r.cfg !== undefined || r.delRepo)
   const guion = puesto ?? (interno ? undefined : await buscarGuion($, [enCabecera, ...GUIONES]))
-  // Un `.mi-mesa.json` que no se entiende se dice donde se dicen los fallos de
-  // la ↻: callarlo dejaría corriendo el guion viejo sin saber por qué.
-  const error = resuelto.error ?? prev.error
-  if (guion === prev.guion && interno === (prev.interno === true) && error === prev.error) return
-  await update($, regen, r => ({ fase: r.fase, ...(error ? { error } : {}), guion, ...(interno ? { interno } : {}) }))
+  // Sobre el estado de ahora y no sobre uno leído antes de los `await`: una
+  // regeneración que acabó mientras tanto no pierde su error.
+  await update($, regen, x =>
+    x.fase !== 'quieto' || (x.guion === guion && (x.interno === true) === interno && x.aviso === r.aviso)
+      ? x
+      : {
+          fase: x.fase,
+          ...(x.error ? { error: x.error } : {}),
+          ...(guion !== undefined ? { guion } : {}),
+          ...(interno ? { interno: true as const } : {}),
+          ...(r.aviso ? { aviso: r.aviso } : {}),
+        },
+  )
 }
 
 /** La primera de las rutas candidatas que se acepta y además está en disco. */
@@ -327,7 +427,18 @@ async function buscarGuion(
 }
 
 /**
- * Pregunta y, si se dice que sí, corre el guion y relee lo que haya escrito.
+ * Una ↻ en marcha, de la pulsación hasta que vuelve a `quieto`.
+ *
+ * La fase del atom no basta: entre la pulsación y el `preguntando` hay varias
+ * esperas —mirar el disco, resolver el Jira—, y una segunda pulsación en ese
+ * hueco veía `quieto` y abría otro diálogo. Esto se pone antes del primer
+ * `await`.
+ */
+let pulsada = false
+
+/**
+ * Pregunta y, si se dice que sí, corre el guion o el generador y relee lo que
+ * haya escrito.
  *
  * Se pregunta **con el guion delante**: lo que se va a ejecutar sale de la
  * cabecera de un fichero versionado, así que lo que el panel enseña antes de
@@ -341,21 +452,41 @@ async function buscarGuion(
  * duda, no un sí. Un diálogo cerrado con escape, o una sesión sin nadie a quien
  * preguntar (`-p`), hacen que `ask` reviente, y es el mismo caso.
  *
- * Dos pulsaciones no abren dos diálogos ni lanzan dos guiones: la fase lo corta
- * en la segunda. Y lo que falle se queda en el atom en vez de tirar el panel,
- * con la salida del guion recortada a su primera línea, que es donde dice qué
- * pasó.
+ * Con un `aviso` puesto no se pregunta nada: se vuelve a decir qué falta. Que
+ * te pida confirmar algo que va a fallar por un token que no está es hacerte
+ * pulsar dos veces para enterarte.
  */
 async function regenerar($: EngineInterface): Promise<void> {
+  if (pulsada) return
+  pulsada = true
+  try {
+    await regenerarYa($)
+  } finally {
+    pulsada = false
+  }
+}
+
+async function regenerarYa($: EngineInterface): Promise<void> {
   const { root } = await repoOf($)
-  // Lo que decide qué corre se mira otra vez al pulsar: un `.mi-mesa.json`
-  // recién escrito, o recién traído con un pull, cuenta sin esperar a que la
-  // mesa cambie.
-  await refreshGuion($, (await read($, mesa)).generador)
+  // Lo que decide qué corre se mira otra vez al pulsar, y del todo: un
+  // `.mi-mesa.json` recién escrito o recién traído con un pull cuenta ya.
+  await refreshGuion($, (await read($, mesa)).generador, true)
   const prev = await read($, regen)
-  const { cfg } = prev.interno ? await resolverJira($) : {}
-  if (prev.fase === 'quieto' && prev.interno && cfg) return regenerarDentro($, root, cfg)
-  if (prev.fase !== 'quieto' || prev.guion === undefined) return
+  if (prev.fase !== 'quieto') return
+  if (prev.aviso) {
+    try {
+      $.ui.toast(prev.aviso, { timeoutMs: 8000 })
+    } catch {
+      // Sin aviso flotante queda la línea roja del panel, que dice lo mismo.
+    }
+    return
+  }
+  if (prev.interno) {
+    const { cfg } = await resolverJira($)
+    if (cfg) await regenerarDentro($, root, cfg)
+    return
+  }
+  if (prev.guion === undefined) return
   const argv = comandoDe(prev.guion)
   if (argv === undefined) return
   await update($, regen, r => ({ fase: 'preguntando' as const, guion: r.guion }))
@@ -383,13 +514,45 @@ async function regenerar($: EngineInterface): Promise<void> {
   await refresh($)
 }
 
+/** Si el repositorio versiona la mesa: entonces escribirla la mete en el diff. */
+async function mesaEnGit($: EngineInterface, root: string): Promise<boolean> {
+  try {
+    const { exitCode } = await $.process.run(['git', '-C', root, 'ls-files', '--error-unmatch', MESA_FILE])
+    return exitCode === 0
+  } catch {
+    return false
+  }
+}
+
+/** `trabajo`, o un error si no acaba en `ms`. */
+async function conTope<T>($: EngineInterface, ms: number, trabajo: Promise<T>, que: string): Promise<T> {
+  const parar = new AbortController()
+  const tope = $.clock.sleep(ms, { signal: parar.signal }).then(
+    () => {
+      throw new Error(`${que} no contestó en ${Math.round(ms / 1000)} s`)
+    },
+    () => new Promise<never>(() => {}),
+  )
+  try {
+    return await Promise.race([trabajo, tope])
+  } finally {
+    parar.abort()
+  }
+}
+
 /**
  * Lo mismo que `regenerar`, con el generador del mod en vez de un guion.
  *
- * Se pregunta igual —con lo que se va a hacer delante: qué Jira y qué
- * proyecto— y por la misma razón: escribe un fichero del repositorio. La mesa
- * se escribe solo si `generar` acabó: un error de Jira deja la de antes puesta
- * y lo dice en rojo, como un guion que falla.
+ * Se pregunta igual —con lo que se va a hacer delante: qué Jira, qué proyecto
+ * y **de dónde sale**— y por la misma razón: escribe un fichero del
+ * repositorio. El origen va en el diálogo porque `/config` es global, y un
+ * proyecto y un Team puestos ahí se cuelan en el repo que no tiene su
+ * `.mi-mesa.json` sin que nada lo delate.
+ *
+ * La mesa se escribe solo si `generar` acabó, y a tiempo: un error de Jira, o
+ * un Jira que no contesta en `REGEN_TIMEOUT`, deja la de antes puesta y lo
+ * dice en rojo, como un guion que falla. Y no se escribe en un repo que la
+ * versiona, ni a través de un enlace que salga del repo.
  *
  * El fichero se apunta en `.git/info/exclude`: es por persona, y la primera
  * mesa de un repositorio que no tenía guion no la ignora nadie más.
@@ -400,15 +563,21 @@ async function regenerarDentro($: EngineInterface, root: string, cfg: ConfigJira
   const host = cfg.url.replace(/^https:\/\//u, '').replace(/\/.*$/u, '')
   const ps = activos(cfg).join(', ') || cfg.proyectos.join(', ')
   const ambito = cfg.team ? `${ps}, Team ${cfg.team.slice(0, 8)}…` : ps
-  if (!(await confirmar($, `el generador de mi-mesa (${host} · ${ambito})`))) {
+  const origen = cfg.origen === 'config' ? ` · de /config: este repo no tiene ${CONFIG_REPO}` : ''
+  if (!(await confirmar($, `el generador de mi-mesa (${host} · ${ambito}${origen})`))) {
     await update($, regen, () => ({ fase: 'quieto' as const, ...fijo }))
     return
   }
   await update($, regen, () => ({ fase: 'corriendo' as const, ...fijo }))
   let error: string | undefined
   try {
-    const texto = await generar(clienteJira((url, init) => $.http.fetch(url, init), cfg), cfg, new Date())
-    await $.fs.write(`${root}/${MESA_FILE}`, texto)
+    const destino = `${root}/${MESA_FILE}`
+    if (!(await dentro($, root, destino))) throw new Error(`${MESA_FILE} es un enlace que sale del repo: no se escribe`)
+    if (await mesaEnGit($, root))
+      throw new Error(`${MESA_FILE} está versionado aquí y es de cada persona: git rm --cached ${MESA_FILE}`)
+    const cliente = clienteJira((url, init) => $.http.fetch(url, init), cfg)
+    const texto = await conTope($, REGEN_TIMEOUT, generar(cliente, cfg, new Date()), 'Jira')
+    await $.fs.write(destino, texto)
     await ignorar($, root, MESA_FILE, 'La mesa de «Mi mesa»: es de quien usa este clon.')
   } catch (err) {
     error = err instanceof Error ? err.message : String(err)
@@ -506,7 +675,9 @@ async function refreshNotas($: EngineInterface): Promise<void> {
   const { root } = await repoOf($)
   const file = `${root}/${NOTAS_FILE}`
   try {
-    if (!(await $.fs.exists(file))) {
+    // Un post-it que es un enlace a fuera del repo se trata como ninguno: podría
+    // ser cualquier fichero de la máquina, el de las credenciales incluido.
+    if (!(await $.fs.exists(file)) || !(await dentro($, root, file))) {
       const prev = await read($, notas)
       if (prev.mtimeMs !== 0 || prev.lines.length > 0) await update($, notas, () => SIN_NOTAS)
       return
@@ -615,6 +786,7 @@ async function nota(
   texto: string,
 ): Promise<string> {
   const file = await notasFile($)
+  if (!(await dentro($, (await repoOf($)).root, file))) return `${NOTAS_FILE} es un enlace que sale del repo: no se toca.`
   const antes = await leerNotas($, file)
   const hay = parseNotas(antes, 1).lines
 
@@ -659,6 +831,7 @@ async function nota(
  */
 async function quitarPorNumero($: EngineInterface, n: number, esperada: string): Promise<void> {
   const file = await notasFile($)
+  if (!(await dentro($, (await repoOf($)).root, file))) return
   const { texto, quitada } = quitarNotaN(await leerNotas($, file), n, esperada)
   if (quitada !== undefined) await $.fs.write(file, texto)
   await refreshNotas($)
@@ -691,6 +864,18 @@ async function refreshPrompts($: EngineInterface): Promise<void> {
   } catch {
     // Sin historial legible el tercio de abajo se queda con lo de esta sesión.
   }
+}
+
+/** Abre el panel al empezar, solo si el repo tiene algo que enseñar en él. */
+async function abrirSiToca($: EngineInterface): Promise<void> {
+  const { root } = await repoOf($)
+  const hay = (ruta: string) => $.fs.exists(`${root}/${ruta}`).catch(() => false)
+  const toca =
+    (await hay(MESA_FILE)) ||
+    (await hay(CONFIG_REPO)) ||
+    (await hay(NOTAS_FILE)) ||
+    (await buscarGuion($, [configurado, ...GUIONES])) !== undefined
+  if (toca) await openPane($)
 }
 
 async function openPane($: EngineInterface): Promise<void> {
@@ -766,7 +951,10 @@ export const register: Register = (on, options) => {
       await refreshNotas($)
       await refreshPrompts($)
     })
-    void openPane($)
+    // Solo donde hay algo de mi-mesa: en un repo sin mesa, sin `.mi-mesa.json`,
+    // sin post-it y sin guion, el panel abría con «No hay docs/MI-MESA.md» en
+    // rojo en cada sesión. `/mi-mesa` lo sigue abriendo a mano en cualquiera.
+    void abrirSiToca($).catch(() => {})
     return next(e)
   })
 
@@ -815,7 +1003,9 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'nota' }, async ($, e) => {
     const args = (e.args ?? '').trim()
-    const quitar = /^--?quitar\s+/u.exec(args)
+    // Con o sin texto detrás: `/nota --quitar` a secas no es una nota que diga
+    // «--quitar», es una orden a medias, y `nota` contesta qué falta.
+    const quitar = /^--?quitar(?:\s+|$)/u.exec(args)
     if (quitar) return { text: await nota($, 'quitar', args.slice(quitar[0].length)) }
     // Sin argumentos no se escribe nada: se enseña lo que hay, que es lo que
     // un comando a medio teclear debe hacer en vez de añadir una nota vacía.
@@ -949,7 +1139,7 @@ export const register: Register = (on, options) => {
       if (i > 0) filas.push(<Text key={`blanco-${i}`}>{' '}</Text>)
       filas.push(
         <Text key={`hilo-${i}`} color="cyan">
-          {cut(hilo.title, width)}
+          {recortar(hilo.title, width - 1)}
         </Text>,
       )
       for (const t of hilo.tickets) {
@@ -1055,7 +1245,7 @@ export const register: Register = (on, options) => {
         ? 'Sin pulso: pulsa la ↻ para generarlo con tu Jira'
         : 'Sin pulso: pon el Jira en .mi-mesa.json o en /config y pulsa la ↻'
     const cabecera =
-      2 + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (pista || motivo ? 1 : 0)
+      2 + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
     /**
      * La carrera de la semana, al pie de la mesa: tres filas —cifras, flechas
      * y pista— más la raya que la separa, que salen de la ventana de la mesa,
@@ -1319,6 +1509,11 @@ export const register: Register = (on, options) => {
           {motivo ? (
             <Box key="motivo" flexShrink={0}>
               <Text color="warning">{recortar(motivo, width)}</Text>
+            </Box>
+          ) : null}
+          {reg.aviso ? (
+            <Box key="aviso-regen" flexShrink={0}>
+              <Text color="red">{recortar(reg.aviso, width)}</Text>
             </Box>
           ) : null}
           {reg.error ? (

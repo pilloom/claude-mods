@@ -275,3 +275,19 @@ test('si Jira no da el padre, se arma con lo que trae la subtarea y la mesa sale
   // De ese padre no se sabe quién lo tiene, y no se inventa un «sin asignar».
   expect(t[0]?.owner).toBeUndefined()
 })
+
+
+test('ida y vuelta: un → o un _ en el título no rompen la línea que lee el panel', async () => {
+  const x = i('MY_P-1', ['pagos'], 'Historia')
+  x.fields.summary = 'Migrar pagos → Stripe con +2 reintentos'
+  x.fields.assignee = { accountId: 'ana', displayName: 'Ana' }
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => (jql.includes('currentUser()') ? [conSubtareas(x, 2, 1), sub('MY_P-2', 'MY_P-1')] : [i('MY_P-9')]),
+  }
+  const m = parseMesa(await generar(cliente, { ...CFG, proyectos: ['MY_P'] }, new Date(2026, 10, 15, 12)), 1)
+  const t = m.hilos[0]?.tickets ?? []
+  expect(t[0]).toMatchObject({ key: 'MY_P-1', summary: 'Migrar pagos → Stripe con +2 reintentos', owner: 'Ana', progreso: { hechas: 1, total: 2 } })
+  expect(t[1]).toMatchObject({ key: 'MY_P-2', padre: 'MY_P-1', rama: '└' })
+})

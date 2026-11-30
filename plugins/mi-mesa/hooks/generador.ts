@@ -45,10 +45,14 @@ export type ConfigJira = {
    */
   nombres?: boolean
   /**
-   * La ruta de credenciales que nombra el `.mi-mesa.json` (desde la 1.15.0),
-   * solo cuando de ahí no salió el token: es lo que dice dónde se buscó.
+   * La ruta de credenciales que nombra el `.mi-mesa.json` (desde la 1.15.0):
+   * es lo que dicen los avisos cuando falta algo, para mirar ahí.
    */
   credenciales?: string
+  /** De dónde salen el proyecto y el Team: del `.mi-mesa.json` o de `/config`. */
+  origen?: 'repo' | 'config'
+  /** De dónde salen el token y la URL: `/config` o la ruta de credenciales. */
+  origenCredenciales?: string
 }
 
 /** Lo que llega de Jira de un issue, solo lo que se lee. */
@@ -91,6 +95,8 @@ const DIA_QUE_ABRE = 2
 const ABREV = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 const CLAVE_PROYECTO = /^[A-Z][A-Z0-9_]*$/u
+/** La URL de una instancia: `https://` y un host limpio, con puerto si acaso. */
+export const URL_JIRA = /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u
 const SIN_HILO = 'sin hilo'
 const BLOQUEO = /^(bloqueado|blocked)/iu
 
@@ -559,10 +565,19 @@ const CAMPOS_PULSO = ['issuetype', 'assignee']
 
 /** Lo que falta o está mal en `/config`, en una frase; `undefined` si vale. */
 export function problemaDeConfig(cfg: ConfigJira): string | undefined {
-  if (!/^https:\/\/[^\s/]+/u.test(cfg.url)) return 'La URL de Jira tiene que empezar por https://'
-  const donde = cfg.credenciales ? `: ni en /config ni en ${cfg.credenciales}` : ''
-  if (!cfg.token) return `Falta el token de Jira${donde}`
-  if (!cfg.email) return `Falta el correo de Jira${donde}`
+  // Un host limpio: `https://a.atlassian.net@otro` llevaría el token a otro.
+  if (!URL_JIRA.test(cfg.url.replace(/\/+$/u, '')))
+    return `La URL de Jira tiene que ser https://<instancia>.atlassian.net, y es «${cfg.url}»`
+  // El token no sale en /config —es un campo sensible—: se dice dónde se pone.
+  const enPlugin = '/plugin → mi-mesa → Configure'
+  if (!cfg.token)
+    return cfg.credenciales
+      ? `Falta el token de Jira: JIRA_TOKEN en ${cfg.credenciales}, o en ${enPlugin}`
+      : `Falta el token de Jira: ponlo en ${enPlugin} (no sale en /config)`
+  if (!cfg.email)
+    return cfg.credenciales
+      ? `Falta el correo de Jira: JIRA_EMAIL en ${cfg.credenciales}, o en /config`
+      : 'Falta el correo de Jira: «Jira: correo» en /config'
   if (cfg.proyectos.length === 0) return 'Falta el proyecto de Jira'
   const mala = [...cfg.proyectos, ...(cfg.enPausa ?? [])].find(p => !CLAVE_PROYECTO.test(p))
   if (mala !== undefined) return `«${mala}» no es una clave de proyecto (p. ej. ABC)`

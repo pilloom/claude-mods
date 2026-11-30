@@ -30,11 +30,13 @@ test('el .mi-mesa.json del repo: proyectos, Team, etiquetas y la ruta de credenc
   expect(() => leerConfigDeRepo('[]')).toThrow(/objeto/)
 })
 
-test('la ruta de credenciales: ~ con el HOME, absoluta tal cual, relativa al repo', () => {
-  expect(rutaDeCredenciales('~/.config/l/jira.env', '/r', '/home/yo')).toBe('/home/yo/.config/l/jira.env')
-  expect(rutaDeCredenciales('~/x', '/r', undefined)).toBeUndefined()
-  expect(rutaDeCredenciales('/etc/j.env', '/r', '/home/yo')).toBe('/etc/j.env')
-  expect(rutaDeCredenciales('conf/j.env', '/r/', '/home/yo')).toBe('/r/conf/j.env')
+test('🔴 la ruta de credenciales solo vale bajo ~/, sin .. y con el HOME conocido', () => {
+  expect(rutaDeCredenciales('~/.config/l/jira.env', '/home/yo/')).toBe('/home/yo/.config/l/jira.env')
+  expect(rutaDeCredenciales('~/x', undefined)).toBeUndefined()
+  // Ni cualquier sitio de la máquina, ni un fichero del repo, ni salirse de casa.
+  expect(rutaDeCredenciales('/dev/zero', '/home/yo')).toBeUndefined()
+  expect(rutaDeCredenciales('conf/j.env', '/home/yo')).toBeUndefined()
+  expect(rutaDeCredenciales('~/../otro/j.env', '/home/yo')).toBeUndefined()
 })
 
 test('con el repo y el jira.env no hay que configurar nada', () => {

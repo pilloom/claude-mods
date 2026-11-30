@@ -34,6 +34,36 @@
 - Con el token en `/config` y sin correo, el correo sale del fichero de
   credenciales.
 
+### Revisión de seguridad y de uso
+
+- **Enlaces simbólicos**: `NOTAS.md`, `docs/MI-MESA.md` y `.mi-mesa.json` no se
+  leen ni se escriben si son un enlace o caen fuera del repo. Un `NOTAS.md`
+  commiteado como enlace al `jira.env` pintaba el token en el post-it.
+- **Credenciales solo bajo `~/`**, fichero normal, pequeño y fuera del repo; sin
+  el `cat` de reserva, que se saltaba los controles de lectura del motor.
+- **URL de Jira con host limpio** en `/config`, en el fichero de credenciales
+  y en la cabecera `> Jira:`: `https://acme.atlassian.net@otro` no abre ni
+  genera nada.
+- **El título del `▷` va entre comillas**, en una línea y con tope: lo escribe
+  quien crea el ticket y llega a Claude como tuyo.
+- **Una mesa versionada no se reescribe**, y un Jira que no contesta corta a los
+  60 s.
+- **Columnas tras dos espacios**: un `→` o un `+` dentro del título ya no se
+  comen el resto de la línea. Las mesas de guiones viejos se leen igual.
+- **Claves con `_`** (`MY_PROJ-12`): el generador las escribía y el panel no
+  las leía.
+- **La ↻ no pregunta para fallar**: lo que falta sale en rojo antes de pulsar,
+  con dónde ponerlo, y se va solo al arreglarlo. Con `.mi-mesa.json` nunca se
+  vuelve callado al guion viejo. Dos pulsaciones seguidas abren un solo
+  diálogo.
+- **El diálogo dice de dónde sale el proyecto** cuando sale de `/config`.
+- **El panel se abre solo donde hay algo de mi-mesa**, no en cualquier repo.
+- `/nota --quitar` sin texto ya no añade una nota «--quitar»; el post-it y los
+  títulos de hilo se miden en columnas del terminal.
+- README: instalación con el id `mi-mesa@rbsistemas`, dónde se pone el token,
+  el orden real de la `↻`, «Lo que el mod no toca», y fuera dos frases que
+  describían comportamiento viejo.
+
 ## [1.14.0] — 2026-11-27
 
 ### La instancia de Jira, por repositorio

@@ -133,13 +133,19 @@ export function leerCredenciales(texto: string): Credenciales {
 }
 
 /**
- * La ruta absoluta del fichero de credenciales; `undefined` si no se puede
- * saber (una `~` sin `$HOME` conocido).
+ * La ruta absoluta del fichero de credenciales; `undefined` si no vale o no
+ * se puede saber.
+ *
+ * 🔴 **Solo `~/…`**, y sin `..`: las credenciales son de cada persona y viven
+ * en su carpeta personal. Una ruta absoluta dejaba al repo leer cualquier cosa
+ * de la máquina —`/dev/zero`, un fichero de otro programa— y una relativa
+ * leer un fichero del propio repo, con la URL y el token que el repo quisiera.
+ * Que además no caiga dentro del repo lo comprueba quien lo lee, con la ruta
+ * real.
  */
-export function rutaDeCredenciales(ruta: string, root: string, home: string | undefined): string | undefined {
-  if (ruta === '~' || ruta.startsWith('~/')) return home ? `${home.replace(/\/+$/u, '')}${ruta.slice(1)}` : undefined
-  if (ruta.startsWith('/')) return ruta
-  return `${root.replace(/\/+$/u, '')}/${ruta}`
+export function rutaDeCredenciales(ruta: string, home: string | undefined): string | undefined {
+  if (!ruta.startsWith('~/') || ruta.split('/').includes('..') || !home) return undefined
+  return `${home.replace(/\/+$/u, '')}${ruta.slice(1)}`
 }
 
 /**
@@ -160,12 +166,15 @@ export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Creden
   let url = p.url
   let email = p.email
   let token = p.token
+  // De dónde salen, para que los mensajes manden a mirar al sitio bueno.
+  let origenCredenciales = '/config'
   if (token) {
     // El token de /config va a la URL de /config. El correo sí puede salir del
     // fichero: no es secreto, y uno ajeno solo haría que Jira diga 401.
     email = p.email || cred?.email || ''
   } else if (cred?.token) {
     token = cred.token
+    origenCredenciales = repo?.credenciales ?? 'el fichero de credenciales'
     url = cred.url || p.url
     // Con la URL del fichero, el correo también: el de `/config` no viaja a una
     // instancia que no eligió quien lo puso.
@@ -184,5 +193,8 @@ export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Creden
     team: repo?.team !== undefined ? repo.team : p.team,
     noHilos: [...new Set([...(repo?.noHilos ?? []), ...p.noHilos])],
     nombres: p.nombres,
+    origen: repo?.proyectos?.length ? 'repo' : 'config',
+    origenCredenciales,
+    ...(repo?.credenciales ? { credenciales: repo.credenciales } : {}),
   }
 }

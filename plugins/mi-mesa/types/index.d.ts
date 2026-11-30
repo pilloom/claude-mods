@@ -102,6 +102,13 @@ export type Regen = {
   interno?: true
   /** Lo que falló la última vez, para decirlo donde se dice el de la mesa. */
   error?: string
+  /**
+   * Lo que impide generar ahora mismo (desde la 1.15.0): falta el token, el
+   * `.mi-mesa.json` no se entiende o no está en la raíz. Se recalcula en
+   * cada ciclo y se va solo al arreglarlo; con él puesto la ↻ no pregunta,
+   * lo repite.
+   */
+  aviso?: string
 }
 
 /** Un mensaje que escribiste tú, tal como lo guarda ~/.claude/history.jsonl. */

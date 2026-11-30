@@ -17,7 +17,7 @@
     "generador": {
       "type": "string",
       "default": "",
-      "description": "Ruta relativa del guion que genera docs/MI-MESA.md, para el botón ↻ del panel. Vacío: el generador del mod si pusiste tu Jira abajo y, si no, la cabecera del fichero o scripts/qa/listar-mi-mesa.js o tool/listar_mi_mesa.dart",
+      "description": "Ruta relativa del guion que genera docs/MI-MESA.md, para el botón ↻ del panel. Vacío: el generador del mod si el repo tiene .mi-mesa.json o si pusiste tu Jira abajo y, si no, la cabecera del fichero o scripts/qa/listar-mi-mesa.js o tool/listar_mi_mesa.dart",
       "title": "Guion que regenera la mesa"
     },
     "fraseArrancar": {
@@ -42,7 +42,7 @@
       "type": "string",
       "default": "",
       "sensitive": true,
-      "description": "Generador del mod: un API token de Atlassian (id.atlassian.com → Seguridad → API tokens). Se guarda en el almacenamiento seguro, no en settings.json. Sin él, se usa el fichero de credenciales que nombre el .mi-mesa.json del repo (p. ej. ~/.config/lanzadera/jira.env)",
+      "description": "Generador del mod: un API token de Atlassian (id.atlassian.com → Seguridad → API tokens). No sale en /config: se pone en /plugin → mi-mesa → Configure, y se guarda en el almacenamiento seguro. Sin él, se usa el JIRA_TOKEN del fichero de credenciales que nombre el .mi-mesa.json del repo",
       "title": "Jira: API token"
     },
     "jiraProyecto": {

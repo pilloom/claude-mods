@@ -34,9 +34,18 @@ firma-digital (4)
 
 ## Instalar
 
+Desde Claude Code:
+
 ```
-/plugin install mi-mesa --marketplace pilloom/claude-mods
+/plugin marketplace add pilloom/claude-mods
+/plugin install mi-mesa@rbsistemas
 ```
+
+o desde la terminal, `claude plugin install mi-mesa --marketplace pilloom/claude-mods`.
+El mod queda como **`mi-mesa@rbsistemas`** —`rbsistemas` es el nombre del
+marketplace, no el del repo—, que es el id que piden `/plugin configure` y
+`claude plugin configure`. Cargado desde su carpeta para desarrollarlo es
+`mi-mesa@inline`.
 
 ## Qué necesita
 
@@ -55,7 +64,10 @@ Los guiones que algunos repos llevan copiados (`scripts/qa/listar-mi-mesa.js`,
 el mod: una copia vieja no escribe el pulso ni el árbol de subtareas. En un repo
 sin mesa, el panel lo dice con el nombre del repo en lugar de salir en blanco.
 
-El panel se abre solo al empezar la sesión, y a mano con `/mi-mesa`.
+El panel se abre solo al empezar la sesión **en un repo que tenga algo de
+mi-mesa** —su mesa, un `.mi-mesa.json`, un `NOTAS.md` o un guion de la mesa—,
+y a mano con `/mi-mesa` en cualquiera. En un repo sin nada de eso no se abre:
+antes saludaba en cada sesión con «No hay docs/MI-MESA.md» en rojo.
 
 ## Cómo lee lo que lee
 
@@ -130,7 +142,10 @@ Jira marca `issuetype.subtask`, y su padre es `parent`. En una historia
 ```
 
 `[hechas/total]` va tras el resumen, `↑PADRE` en la subtarea y la marca `↑` en
-el padre de contexto. Un panel de antes de la 1.15.0 se salta la línea `↑` y
+el padre de contexto. Las columnas de la cola van **tras dos espacios** y el
+resumen lleva espacios sencillos: así un `→` o un `+` del propio título
+—«Migrar pagos → Stripe», «Soporte +18»— no se toma por columna. La línea sin
+ninguna columna de dos espacios, la de un guion viejo, se lee como siempre. Un panel de antes de la 1.15.0 se salta la línea `↑` y
 deja los otros dos pegados al resumen, pero no pierde ningún ticket tuyo. Una
 subtarea que no va justo debajo de su padre —la mesa de un guion copiado que no
 las ordena— se pinta suelta con su `↑LAN-2750` al final.
@@ -178,11 +193,11 @@ Es **flujo, no existencias**: `abren` son los tickets *creados* en el tramo y
 mesa —esa es la línea de arriba—, que es la confusión natural y la que haría
 inútil el marcador: contra una existencia no se sabe si vas ganando.
 
-**Las subtareas no entran en la cuenta que compara**, van a su lado como
-`+31 subt.`. Sin esa resta el marcador premia a quien desglosa: en LAN, 9 de
-cada 10 cierres recientes son subtareas de una misma persona, y un tablero que
-se ve enseña rápido a partir el trabajo en nueve trozos. No se esconden —cerrar
-una subtarea es trabajo— pero no compiten con un error cerrado.
+**Las subtareas no entran en la cuenta que compara.** Sin esa resta el marcador
+premia a quien desglosa: en LAN, 9 de cada 10 cierres recientes son subtareas
+de una misma persona, y un tablero que se ve enseña rápido a partir el trabajo
+en nueve trozos. La mesa las cuenta en `subtareas`, para quien abra el
+fichero, pero la fila del panel no las pinta (ver arriba).
 
 Las cifras son del **Team entero y sin nombres**. Lo tuyo sale aparte y tu sitio
 como un número, `tú 18 · 2.º/9`: la comparación motiva y la lista de quién va
@@ -195,9 +210,10 @@ proxy bueno, pero es un proxy.
 
 ### Lo que el guion tiene que escribir
 
-El panel **no habla con Jira**: lee ficheros. Las cifras las escribe el guion
-generador de cada repositorio en una sección `## Pulso` de `docs/MI-MESA.md`,
-con un `clave: valor` por línea:
+El panel **pinta** lo que diga el fichero: no calcula cifras. Las escribe quien
+genera la mesa —el [generador del mod](#el-generador-del-mod) o el guion de
+cada repositorio— en una sección `## Pulso` de `docs/MI-MESA.md`, con un
+`clave: valor` por línea:
 
 ````markdown
 ## Pulso de la semana
@@ -478,9 +494,9 @@ separador.
 
 ## Regenerar la mesa
 
-El fichero lo escribe el guion de cada repositorio, y el panel pinta una **`↻`**
-en la barra del título, pegada a su borde derecho, para correrlo sin salir de la
-sesión:
+El fichero lo escribe el generador del mod o el guion de cada repositorio, y
+el panel pinta una **`↻`** en la barra del título, pegada a su borde derecho,
+para regenerarlo sin salir de la sesión:
 
 ```
  MI MESA v1.15.0 · BACKEND_LANZADERA                ↻
@@ -516,23 +532,28 @@ momento. Si el guion falla, su primera línea de error sale debajo en
 rojo y la mesa de antes se queda puesta: lo que falló es la generación, no la
 lectura.
 
-**El guion no hay que configurarlo**: el fichero generado se autodeclara en su
-cabecera —«🤖 **Generado** por `scripts/qa/listar-mi-mesa.js` el …»—, y de ahí
-sale. Cuatro fuentes, en este orden:
+**Qué corre la `↻`** se decide solo, en este orden:
 
 1. Lo que se haya puesto en `/config` (**Guion que regenera la mesa**), para el
    repositorio que lo tenga en otro sitio.
-2. **El generador del mod**, si `/config` trae tu Jira (desde la 1.10.0). Va
-   antes que la cabecera a propósito: una copia vieja del guion se sigue
-   nombrando en la cabecera de la mesa que escribe, y es justo la que hay que
-   saltarse.
-3. La cabecera de `docs/MI-MESA.md`, que es lo normal.
+2. **El generador del mod**: siempre que el repo tenga `.mi-mesa.json`, y si
+   no, cuando `/config` traiga URL y proyecto. Va antes que la cabecera a
+   propósito: una copia vieja del guion se sigue nombrando en la cabecera de
+   la mesa que escribe, y es justo la que hay que saltarse.
+3. La cabecera de `docs/MI-MESA.md` —«🤖 **Generado** por
+   `scripts/qa/listar-mi-mesa.js` el …»—: el fichero se autodeclara.
 4. La convención: `scripts/qa/listar-mi-mesa.js` o `tool/listar_mi_mesa.dart`.
    Es lo que hace que el botón salga **antes de la primera generación**, que es
    cuando no hay cabecera que leer y cuando más falta hace.
 
-La primera que exista en disco es la que queda. Si no hay ninguna, **no hay
-botón**: en un repositorio sin guion, un control que no puede hacer nada sobra.
+Si no queda ninguna, **no hay botón**: un control que no puede hacer nada sobra.
+
+**Con un `.mi-mesa.json` en el repo nunca se vuelve al guion**, aunque falte
+algo. Lo que falte —el fichero de credenciales, el token, la URL— sale en rojo
+bajo la cuenta **antes de pulsar**, y la `↻` lo repite en vez de preguntar:
+confirmar algo que va a fallar es pulsar dos veces para enterarse. Ese aviso se
+recalcula en cada ciclo de 15 s y se va solo al arreglarlo; el rojo de «lo que
+falló la última vez» es otro, y lo cambia la siguiente regeneración.
 
 ### Lo que el botón no ejecuta
 
@@ -550,6 +571,27 @@ diga la cabecera, sino lo que pasa un filtro cerrado (`comandoDe`):
 
 Lo peor que puede pasar al pulsar es que corra un guion del propio repositorio,
 que es el que ya se corre a mano —y antes de eso hay que decir que sí—.
+
+### Lo que el mod no toca
+
+Lo que lee y escribe sale en parte de ficheros que **cualquiera puede
+commitear**, así que el mod se cuida de ellos (1.15.0):
+
+- **Ningún enlace simbólico que salga del repo.** `NOTAS.md`, `docs/MI-MESA.md`
+  y `.mi-mesa.json` no se leen ni se escriben si son un enlace o si, siguiendo
+  los de sus carpetas, caen fuera de la raíz del repo. Un `NOTAS.md` enlazado
+  al `jira.env` pintaría el token en el post-it.
+- **Credenciales solo en tu carpeta personal**: `~/…`, sin `..`, un fichero
+  normal de menos de 16 KB y fuera del repo. Se lee como texto.
+- **El token solo a la URL que viene con él**, y una URL solo con un host
+  limpio: `https://acme.atlassian.net@otro.example` no vale ni para generar ni
+  para abrir tickets.
+- **Una mesa versionada no se reescribe**: si el repo ya tiene
+  `docs/MI-MESA.md` en git, la `↻` lo dice en vez de meter tu mesa en el diff.
+- **Un Jira que no contesta** corta a los 60 s, como el guion, y deja la mesa
+  de antes.
+- **El título de un ticket que va a Claude** con el `▷` va entre comillas: ver
+  [Abrir y arrancar un ticket](#abrir-y-arrancar-un-ticket).
 
 ## El generador del mod
 
@@ -624,14 +666,17 @@ de `/config` va a la URL de `/config`; el del fichero, a la `JIRA_URL` de ese
 mismo fichero —o a la de `/config` si el fichero no trae—. Por eso el
 `.mi-mesa.json` no tiene campo de URL.
 
-Si el token no aparece en ningún sitio, la `↻` lo dice con la ruta en la que lo
-buscó: `Falta el token de Jira: ni en /config ni en ~/.config/lanzadera/jira.env`.
-Un `.mi-mesa.json` que no es JSON también se dice, en rojo, en vez de correr
-el guion viejo en silencio.
+Lo que falte se dice en rojo, antes de pulsar, con el sitio en que mirar:
+`No encuentro ~/.config/lanzadera/jira.env, que nombra .mi-mesa.json`,
+`Falta el token de Jira: JIRA_TOKEN en ~/.config/lanzadera/jira.env, o en
+/plugin → mi-mesa → Configure`. Un `.mi-mesa.json` que no es JSON también, y
+el diálogo de la `↻` dice si el proyecto sale de `/config` porque el repo no
+tiene `.mi-mesa.json`.
 
 ⚠️ **El token de `/config` no sale en `/config`**: es un campo sensible y la
-pantalla no lista esos. Se pone con `/plugin configure mi-mesa@<marketplace>`
-—o `mi-mesa@inline` si el mod está cargado desde su carpeta—.
+pantalla no lista esos. Se pone en `/plugin` → **Installed** → mi-mesa →
+**Configure**, o con `/plugin configure mi-mesa@rbsistemas` —`mi-mesa@inline`
+si el mod está cargado desde su carpeta—.
 
 ### Varios proyectos, y los que están en pausa
 
@@ -761,7 +806,10 @@ del mod. Si Claude está a media respuesta, el motor la pone en cola hasta que
 termine.
 
 **La frase** sale de «Frase para arrancar un ticket» en `/config`. `{clave}` es
-la clave del ticket y `{titulo}` su resumen. Vacío vale `arranca {clave}`,
+la clave del ticket y `{titulo}` su resumen, **entre comillas** —`«Migrar
+pagos a Stripe»`—, en una línea y con tope de 120 columnas. El título lo
+escribe quien crea el ticket y la frase le llega a Claude como tuya: entre
+comillas se lee como el nombre del ticket, no como una orden más. Vacío vale `arranca {clave}`,
 que sirve a cualquier equipo, tenga o no un fichero de flujo. Una frase sin
 `{clave}` lleva la clave al final, porque una orden que no dice qué ticket
 arrancar no arranca ninguno.
@@ -957,7 +1005,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 160 tests
+claude plugin test .                # 173 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

@@ -34,7 +34,7 @@ const CONTEXTO = '↑'
  * así que va **anclada por los dos lados**: `LAN-2669algo` no es una clave, y
  * aceptarlo correría una columna entera.
  */
-const CLAVE = /^[A-Z][A-Z0-9]*-\d+$/u
+const CLAVE = /^[A-Z][A-Z0-9_]*-\d+$/u
 
 /** Arranca el primer token de `s` y devuelve también lo que queda detrás. */
 function partirToken(s: string): { token: string; resto: string } | undefined {
@@ -84,16 +84,29 @@ function leerTicket(mark: string, cola: string): Ticket | undefined {
  * `renovatio` sí escribe. Sin separarla acababa pegada al resumen, que es lo
  * que el panel recorta: el nombre se comía el final del título.
  */
-const OWNER = /\s+→\s*(.+)$/u
+const OWNER = /\s{2,}→\s*(.+)$/u
 
 /** Los otros hilos a los que pertenece, que el fichero marca con `+`. */
-const THREADS = /\s+(\+\S.*)$/u
+const THREADS = /\s{2,}(\+\S.*)$/u
 
-/** De quién es subtarea: `↑LAN-2750` (desde la 1.15.0). */
-const PADRE = /\s+↑([A-Z][A-Z0-9]*-\d+)$/u
+/**
+ * Lo mismo con un solo espacio delante: lo que escribía algún guion copiado.
+ * Solo se prueba si no hay columna con dos, porque con uno un `→` o un `+`
+ * del propio resumen —«Migrar pagos → Stripe», «Soporte +18»— se tomaba por
+ * columna y el resto de la línea se iba con él (1.15.0).
+ */
+const OWNER_SUELTO = /\s+→\s*(.+)$/u
+const THREADS_SUELTO = /\s+(\+\S.*)$/u
+
+/**
+ * De quién es subtarea: `↑LAN-2750` (desde la 1.15.0). Como el progreso, va
+ * siempre tras **dos** espacios, que el generador pone y un resumen —que el
+ * generador deja con espacios sencillos— no trae.
+ */
+const PADRE = /\s{2,}↑([A-Z][A-Z0-9_]*-\d+)$/u
 
 /** Cuántas de sus subtareas están hechas: `[2/4]` (desde la 1.15.0). */
-const PROGRESO = /\s+\[(\d+)\/(\d+)\]$/u
+const PROGRESO = /\s{2,}\[(\d+)\/(\d+)\]$/u
 
 /**
  * Separa de la cola de la línea lo que no es el resumen, de derecha a
@@ -101,10 +114,16 @@ const PROGRESO = /\s+\[(\d+)\/(\d+)\]$/u
  */
 function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso'> {
   let resto = cola
-  const owner = OWNER.exec(resto)?.[1]
-  if (owner !== undefined) resto = resto.replace(OWNER, '')
-  const otherThreads = THREADS.exec(resto)?.[1] ?? ''
-  if (otherThreads) resto = resto.replace(THREADS, '')
+  // El formato de un solo espacio solo en la línea que no trae ninguna columna
+  // con dos: si los hay, la línea es de las nuevas, y un `+` o un `→` tras un
+  // espacio es del resumen.
+  const vieja = !/\s{2,}/u.test(resto)
+  const conDueno = OWNER.test(resto) || !vieja ? OWNER : OWNER_SUELTO
+  const owner = conDueno.exec(resto)?.[1]?.trim()
+  if (owner !== undefined) resto = resto.replace(conDueno, '')
+  const conHilos = THREADS.test(resto) || !vieja ? THREADS : THREADS_SUELTO
+  const otherThreads = conHilos.exec(resto)?.[1]?.trim() ?? ''
+  if (otherThreads) resto = resto.replace(conHilos, '')
   const padre = PADRE.exec(resto)?.[1]
   if (padre !== undefined) resto = resto.replace(PADRE, '')
   const p = PROGRESO.exec(resto)
@@ -258,7 +277,11 @@ export function parseMesa(text: string, mtimeMs: number): Omit<Mesa, 'repo'> {
  */
 export function jiraDeCabecera(text: string): string | undefined {
   const cabecera = text.split(/^## /mu)[0] ?? ''
-  const m = /^>\s*(?:\*\*)?Jira(?:\*\*)?\s*:\s*(?:\*\*)?\s*<?(https:\/\/[^\s/<>`*)]+)/imu.exec(cabecera)
+  // El host, y solo un host: letras, dígitos, puntos y guiones, con puerto si
+  // acaso. Sin esto valía `https://acme.atlassian.net@evil.example`, y la clave
+  // abría la página de otro (1.15.0). Lo que siga al host tiene que ser un
+  // final: una barra, un espacio o el cierre del Markdown.
+  const m = /^>\s*(?:\*\*)?Jira(?:\*\*)?\s*:\s*(?:\*\*)?\s*<?(https:\/\/[A-Za-z0-9.-]+(?::\d+)?)(?=$|[\s/>`*)])/imu.exec(cabecera)
   return m?.[1]
 }
 
@@ -363,20 +386,36 @@ export function envolver(linea: string, width: number): string[] {
   const vineta = linea.startsWith('• ') ? '• ' : ''
   const sangria = vineta ? '  ' : ''
   const filas: string[] = []
-  let resto = linea.slice(vineta.length)
-  while (resto.length > 0) {
-    const prefijo = filas.length === 0 ? vineta : sangria
-    const hueco = ancho - prefijo.length
-    if (resto.length <= hueco) {
-      filas.push(prefijo + resto)
-      break
+  const prefijo = () => (filas.length === 0 ? vineta : sangria)
+  // Se mide en columnas del terminal, no en caracteres: un `✅` es un
+  // carácter y dos columnas, y la fila que se pasa envuelve y la caja del
+  // post-it, que cuenta una fila por fila, pierde la última.
+  const cabe = (s: string) => anchoEnTerminal(prefijo() + s) <= ancho
+  let fila = ''
+  for (const palabra of linea.slice(vineta.length).split(/ +/u).filter(Boolean)) {
+    const prueba = fila ? `${fila} ${palabra}` : palabra
+    if (cabe(prueba)) {
+      fila = prueba
+      continue
     }
-    const espacio = resto.lastIndexOf(' ', hueco)
-    const corte = espacio > 0 ? espacio : hueco
-    filas.push((prefijo + resto.slice(0, corte)).trimEnd())
-    resto = resto.slice(corte).trimStart()
+    if (fila) filas.push(prefijo() + fila)
+    // Una palabra más larga que la fila —un enlace, una ruta— se parte por
+    // donde toque: la alternativa es una fila en blanco que se sale igual.
+    let resto = palabra
+    while (!cabe(resto)) {
+      let trozo = ''
+      for (const c of resto) {
+        if (!cabe(trozo + c)) break
+        trozo += c
+      }
+      if (!trozo) trozo = [...resto][0] ?? ''
+      filas.push(prefijo() + trozo)
+      resto = resto.slice(trozo.length)
+    }
+    fila = resto
   }
-  return filas.length > 0 ? filas : [linea]
+  if (fila || filas.length === 0) filas.push(prefijo() + fila)
+  return filas
 }
 
 /**
@@ -1096,7 +1135,11 @@ export function fraseDeArranque(
 ): string {
   const base = plantilla?.trim() || FRASE_ARRANQUE
   const conClave = base.includes('{clave}') ? base : `${base} {clave}`
-  const frase = conClave.replaceAll('{clave}', t.key).replaceAll('{titulo}', t.summary)
+  // 🔴 El título lo escribe quien crea el ticket, no tú, y la frase llega a
+  // Claude como tuya: va entre comillas, en una línea y con tope, para que se
+  // lea como el nombre del ticket y no como una orden más (1.15.0).
+  const titulo = `«${recortar(t.summary.replace(/[«»\r\n]+/gu, ' ').replace(/\s+/gu, ' ').trim(), 120)}»`
+  const frase = conClave.replaceAll('{clave}', t.key).replaceAll('{titulo}', titulo)
   const mas = extra?.trim()
   return mas ? `${frase} ${mas}` : frase
 }
@@ -1107,7 +1150,8 @@ export function fraseDeArranque(
  */
 export function urlDeTicket(base: string | undefined, key: string): string | undefined {
   const b = (base ?? '').trim().replace(/\/+$/u, '')
-  if (!/^https:\/\/[^\s/]+/u.test(b) || !CLAVE.test(key)) return undefined
+  // Un host limpio y nada más, como la cabecera: `https://a.net@otro` no.
+  if (!/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u.test(b) || !CLAVE.test(key)) return undefined
   return `${b}/browse/${encodeURIComponent(key)}`
 }
 
