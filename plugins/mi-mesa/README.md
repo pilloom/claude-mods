@@ -643,14 +643,16 @@ Claude «migra la mesa»**.
 Claude usa la herramienta **`migrar`** (`mcp__mi-mesa__migrar`), que:
 
 1. **Propone el `.mi-mesa.json`** con lo que averigua sin preguntar: los
-   proyectos, por las claves de la mesa de ahora; el sitio, por su cabecera o
-   por `/config`; el Team, pidiéndole a Jira el de tus tickets abiertos, que es
+   proyectos, por las claves de la mesa de ahora; el sitio, por su cabecera, por
+   el fichero de credenciales o por `/config` —el primero en que Jira deja leer
+   el proyecto: con dos cuentas, el de `/config` puede ser el Jira de otra
+   empresa—; el Team, pidiéndole a Jira el de tus tickets abiertos, que es
    el UUID de verdad —si salen varios, dice cuál eligió—; y el fichero de
    credenciales: primero el que leía tu guion —un `.env` de jira-lite, un
    `jira.env`, lo que nombre su código; se lee como texto, sin ejecutarlo—, y si
    no, un `~/.config/*/jira.env` con la URL de ese sitio.
-2. **Comprueba que el generador podría escribir la mesa** —URL, correo y
-   token— **antes de preguntar**. Si falta algo, no escribe nada y le dice a
+2. **Comprueba que el generador podría escribir la mesa** —URL, correo,
+   token y que Jira deja leer cada proyecto con ellos— **antes de preguntar**. Si falta algo, no escribe nada y le dice a
    Claude qué falta y dónde ponerlo: tu guion sigue escribiendo la mesa hasta
    que esté. (En la 1.17.0 escribía el fichero igual, y quien no tenía token en
    `/config` se quedaba sin poder regenerar.)
@@ -765,8 +767,14 @@ carrera con nombres siguen en `/config`, que son de cada persona.
 
 **El fichero de credenciales se lee como texto**: tres variables, con o sin
 `export` y con o sin comillas. No se ejecuta con `source` ni se expande
-`$ALGO`. Si en `/config` hay token, manda el de `/config`, y del fichero solo
-se toma el correo si `/config` no lo trae.
+`$ALGO`. **Si el repo lo nombra y trae token, manda el fichero** (desde la
+1.19.1): su token, su correo y su URL. Si no trae token, manda `/config`, y
+del fichero solo se toma el correo si `/config` no lo trae.
+
+**Dos cuentas de Atlassian** —una por empresa, con tokens distintos— se
+resuelven así: el token de una en `/config`, y cada repo de la otra con su
+`"credenciales"` apuntando a un `~/.config/<empresa>/jira.env` de esa cuenta.
+Hasta la 1.19.0 mandaba `/config`, y esos repos salían con un 401.
 
 🔑 **Con `.mi-mesa.json`, deja vacíos en `/config` el proyecto y el Team.**
 `/config` es uno para todos tus repos: un Team de backend puesto ahí se cuela
@@ -796,7 +804,8 @@ navegador, se quita—: mandar el token a otro sitio de Atlassian
 es mandárselo a quien lo emitió. Cualquier otra cosa se dice en rojo y no se
 genera. Sin `jira`, el token de `/config` va a la URL de `/config`, y el del
 fichero a la `JIRA_URL` de ese mismo fichero —o a la de `/config` si el
-fichero no trae—.
+fichero no trae—. Que el fichero mande sobre `/config` no cambia esto: el
+token de `/config` no viaja nunca a la URL del fichero.
 
 Lo que falte se dice en rojo, antes de pulsar, con el sitio en que mirar:
 `No encuentro ~/.config/lanzadera/jira.env, que nombra .mi-mesa.json`,
