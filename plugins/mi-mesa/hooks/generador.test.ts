@@ -291,3 +291,36 @@ test('ida y vuelta: un → o un _ en el título no rompen la línea que lee el p
   expect(t[0]).toMatchObject({ key: 'MY_P-1', summary: 'Migrar pagos → Stripe con +2 reintentos', owner: 'Ana', progreso: { hechas: 1, total: 2 } })
   expect(t[1]).toMatchObject({ key: 'MY_P-2', padre: 'MY_P-1', rama: '└' })
 })
+
+test('modo supervisión: la mesa es todo lo abierto del censo, de quien sea, y el panel lo sabe', async () => {
+  const team = '7d62bf4c-0211-44f8-8533-7c8f50da0fb6'
+  const q = consultas({ ...CFG, team, supervision: true }, 10042, '2026-11-10')
+  expect(q.mios).toBe(`project = "ABC" AND cf[10042] = "${team}" AND statusCategory != Done ORDER BY updated DESC`)
+  expect(consultas(CFG, undefined, '2026-11-10').mios).toContain('currentUser()')
+
+  const deMarta = i('ABC-5', ['pagos'])
+  deMarta.fields.assignee = { accountId: 'marta', displayName: 'Marta' }
+  const suelto = i('ABC-6', ['pagos'])
+  suelto.fields.assignee = null
+  const vistas: string[] = []
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => {
+      vistas.push(jql)
+      return jql.includes('resolutiondate') || jql.includes('created') ? [] : [i('ABC-1', ['pagos']), deMarta, suelto]
+    },
+  }
+  const md = await generar(cliente, { ...CFG, supervision: true }, new Date(2026, 10, 15, 12))
+  expect(vistas.some(j => j.includes('currentUser()'))).toBe(false)
+  const m = parseMesa(md, 1)
+  expect(m.supervision).toBe(true)
+  expect(m.hilos.map(h => [h.title, h.tickets.map(t => [t.key, t.owner])])).toEqual([
+    ['pagos (3)', [['ABC-1', undefined], ['ABC-5', 'Marta'], ['ABC-6', 'sin asignar']]],
+  ])
+  // Los sin asignar están en la mesa: el pie no los cuenta como «lo que no está».
+  expect(md).not.toContain('sin asignar en el')
+  // Y la mesa de siempre no se dice de supervisión.
+  const normal = parseMesa(await generar(cliente, CFG, new Date(2026, 10, 15, 12)), 1)
+  expect(normal.supervision).toBeUndefined()
+})

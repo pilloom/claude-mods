@@ -53,6 +53,12 @@ export type ConfigJira = {
   origen?: 'repo' | 'config'
   /** De dónde salen el token y la URL: `/config` o la ruta de credenciales. */
   origenCredenciales?: string
+  /**
+   * Modo supervisión (desde la 1.18.0): la mesa es **todo lo abierto** del
+   * censo —proyectos y Team—, de quien sea y sin asignar, y no solo lo tuyo.
+   * Los hilos, las subtareas y el pulso, igual.
+   */
+  supervision?: boolean
 }
 
 /** Lo que llega de Jira de un issue, solo lo que se lee. */
@@ -532,7 +538,9 @@ export function consultas(cfg: ConfigJira, campoTeam: number | undefined, desde:
   const censo = `${proyecto}${team}`
   const abierto = `${censo} AND statusCategory != Done`
   return {
-    mios: `${abierto} AND (assignee = currentUser() OR reporter = currentUser()) ORDER BY updated DESC`,
+    mios: cfg.supervision
+      ? `${abierto} ORDER BY updated DESC`
+      : `${abierto} AND (assignee = currentUser() OR reporter = currentUser()) ORDER BY updated DESC`,
     abiertos: abierto,
     creados: `${censo} AND created >= "${desde}"`,
     cerrados: `${censo} AND statusCategory = Done AND resolutiondate >= "${desde}"`,
@@ -562,6 +570,13 @@ async function pedirPadres(cliente: Cliente, issues: readonly Issue[]): Promise<
   }
 }
 const CAMPOS_PULSO = ['issuetype', 'assignee']
+
+/**
+ * La línea de la cabecera que dice que la mesa es de supervisión: el panel la
+ * lee (`supervisionDeCabecera`) para decirlo en la cuenta, porque una mesa de
+ * 80 tickets que no dice por qué se confunde con la tuya.
+ */
+export const MARCA_SUPERVISION = '> 👁 **Modo supervisión**: todo lo abierto del Team o del proyecto, no solo lo tuyo.'
 
 /** Lo que falta o está mal en `/config`, en una frase; `undefined` si vale. */
 export function problemaDeConfig(cfg: ConfigJira): string | undefined {
@@ -640,14 +655,16 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
   const enPausa = pausados(cfg)
   const deProyecto = `${ps.length === 1 ? 'proyecto' : 'proyectos'} ${ps.map(p => `**${p}**`).join(', ')}`
   const ambito = cfg.team ? `${deProyecto}, Team \`${cfg.team}\`` : deProyecto
+  const sup = cfg.supervision === true
   const out: string[] = [
     '# Mi mesa de trabajo',
     '',
     `> 🤖 **Generado** por \`mi-mesa\` el ${fechaLocal(hoy)}, para **${yo.displayName || 'ti'}**, ${ambito}.`,
     '> **No se versiona** —es por persona— y **no se edita a mano**: lo reescribe la ↻ del panel.',
     `> Jira: ${cfg.url.replace(/\/+$/u, '')}`,
+    ...(sup ? [MARCA_SUPERVISION] : []),
     '',
-    `**${plural(enMesa.length, 'ticket')}** en **${plural(grupos.length, 'hilo')}**: lo abierto que tienes asignado o creaste.`,
+    `**${plural(enMesa.length, 'ticket')}** en **${plural(grupos.length, 'hilo')}**: ${sup ? 'todo lo abierto, de quien sea y sin asignar' : 'lo abierto que tienes asignado o creaste'}.`,
     '',
     'Columnas: `▶` ya empezado · `·` sin empezar · `🚧` bloqueado · tipo (`🐞` error · `✅` tarea · ' +
       '`📖` historia · `❔` otro) · clave · prioridad · resumen · `[hechas/total]` sus subtareas · ' +
@@ -669,8 +686,11 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
   out.push(
     '## Lo que NO está aquí',
     '',
-    `- **${plural(epicas, 'épica')}** tuya${epicas === 1 ? '' : 's'}: son contenedores, nadie coge una.`,
-    `- **${sinAsignar}** abierto${sinAsignar === 1 ? '' : 's'} sin asignar en el ${cfg.team ? 'Team' : ps.length === 1 ? 'proyecto' : 'los proyectos'}.`,
+    `- **${plural(epicas, 'épica')}** ${sup ? 'abierta' : 'tuya'}${epicas === 1 ? '' : 's'}: son contenedores, nadie coge una.`,
+    // En supervisión los sin asignar están en la mesa: contarlos aquí diría que no.
+    ...(sup
+      ? []
+      : [`- **${sinAsignar}** abierto${sinAsignar === 1 ? '' : 's'} sin asignar en el ${cfg.team ? 'Team' : ps.length === 1 ? 'proyecto' : 'los proyectos'}.`]),
     ...(enPausa.length
       ? [`- **${plural(enPausa.length, 'proyecto')}** en pausa, que no se consulta${enPausa.length === 1 ? '' : 'n'} ni para la mesa ni para el pulso: ${enPausa.join(', ')}.`]
       : []),

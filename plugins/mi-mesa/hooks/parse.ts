@@ -224,6 +224,7 @@ export function parseMesa(text: string, mtimeMs: number): Omit<Mesa, 'repo'> {
   const generated = /generado\*\* por .*? el (\d{4}-\d{2}-\d{2})/i.exec(text)?.[1] ?? '?'
   const generador = GUION.exec(text)?.[1]
   const jira = jiraDeCabecera(text)
+  const supervision = supervisionDeCabecera(text)
   const hilos: Hilo[] = []
   let current: Hilo | undefined
   for (const raw of text.split('\n')) {
@@ -258,7 +259,18 @@ export function parseMesa(text: string, mtimeMs: number): Omit<Mesa, 'repo'> {
     ...(jira === undefined ? {} : { jira }),
     ...(pulso === undefined ? {} : { pulso }),
     ...(sinPulso ? { sinPulso } : {}),
+    ...(supervision ? { supervision: true as const } : {}),
   }
+}
+
+/**
+ * Si la cabecera dice que la mesa es de supervisión (desde la 1.18.0). Solo en
+ * la cabecera, como la instancia: un «modo supervisión» en el resumen de un
+ * ticket no cambia de quién es la mesa.
+ */
+export function supervisionDeCabecera(text: string): boolean {
+  const cabecera = text.split(/^## /mu)[0] ?? ''
+  return /^>.*\*\*Modo supervisión\*\*/mu.test(cabecera)
 }
 
 /**

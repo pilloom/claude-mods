@@ -68,6 +68,11 @@ export type Mesa = {
    * `⚠ Sin pulso de la semana: …`. Solo si no hay `pulso`.
    */
   sinPulso?: string
+  /**
+   * La mesa es de supervisión (desde la 1.18.0): todo lo abierto del Team o
+   * del proyecto, no solo lo tuyo. Lo dice su cabecera.
+   */
+  supervision?: true
 }
 
 /**
@@ -140,7 +145,7 @@ export type Notas = {
 
 /** Lo que recibe la herramienta `mesa` (desde la 1.15.0): solo regenerar. */
 export type MesaInput = {
-  accion?: 'regenerar'
+  accion?: 'regenerar' | 'supervision_on' | 'supervision_off' | 'supervision_auto'
 }
 
 /** Lo que recibe la herramienta `migrar` (1.17.0): lo que el usuario haya dicho. */

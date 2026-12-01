@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { combinarJira, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian, urlDeJira } from './config'
+import { combinarJira, conSupervision, leerConfigLocal, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian, urlDeJira } from './config'
 
 const VACIO = opcionesDe({})
 
@@ -122,4 +122,28 @@ test('la URL pegada del navegador vale en /config y en el jira.env: se queda el 
   // Un Jira que no es de Atlassian se deja como está, y lo juzga quien lo usa.
   expect(urlDeJira('https://jira.empresa.mx/')).toBe('https://jira.empresa.mx')
   expect(urlDeJira('https://jira.empresa.mx/jira')).toBe('https://jira.empresa.mx/jira')
+})
+
+test('supervisión: el .mi-mesa.local.json manda sobre /config, y el del repo no la enciende', () => {
+  const repo = { proyectos: ['LAN'], jira: 'https://equipo.atlassian.net' }
+  const cred = { token: 't', email: 'yo@x.test' }
+  expect(combinarJira(VACIO, repo, cred)?.supervision).toBeUndefined()
+  expect(combinarJira({ ...VACIO, supervision: true }, repo, cred)?.supervision).toBe(true)
+  expect(combinarJira(VACIO, repo, cred, { supervision: true })?.supervision).toBe(true)
+  // Apagada en el repo aunque /config la tenga encendida para los demás.
+  expect(combinarJira({ ...VACIO, supervision: true }, repo, cred, { supervision: false })?.supervision).toBeUndefined()
+  // Un "supervision" en el .mi-mesa.json, que es del equipo, no se lee.
+  expect(leerConfigDeRepo('{"proyectos":["LAN"],"supervision":true}')).toEqual({ proyectos: ['LAN'] })
+  expect(opcionesDe({ supervision: true }).supervision).toBe(true)
+})
+
+test('el .mi-mesa.local.json: se lee estricto y se reescribe sin perder lo demás', () => {
+  expect(leerConfigLocal('{"supervision":true}')).toEqual({ supervision: true })
+  expect(leerConfigLocal('{}')).toEqual({})
+  expect(() => leerConfigLocal('{"supervision":"si"}')).toThrow(/true o false/)
+  expect(() => leerConfigLocal('nope')).toThrow(/no es JSON/)
+  expect(JSON.parse(conSupervision(undefined, true))).toEqual({ supervision: true })
+  expect(JSON.parse(conSupervision('{"otra":1,"supervision":true}', false))).toEqual({ otra: 1, supervision: false })
+  expect(JSON.parse(conSupervision('{"otra":1,"supervision":true}', undefined))).toEqual({ otra: 1 })
+  expect(JSON.parse(conSupervision('roto', true))).toEqual({ supervision: true })
 })
