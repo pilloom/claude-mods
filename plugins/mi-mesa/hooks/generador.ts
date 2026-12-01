@@ -390,7 +390,8 @@ export type PulsoArmado = {
   tramo: string
   abren: number
   cierran: number
-  subtareas: number
+  /** Los cerrados que no cuentan por ser padres de subtareas (desde la 1.19.0). */
+  padres: number
   tuyos: number
   puesto: number
   personas: number
@@ -412,11 +413,29 @@ function nombresDe(...listas: readonly (readonly Issue[])[]): Map<string, string
   return n
 }
 
-/** Cuántos tickets lleva cada persona, por `accountId`, sin subtareas. */
+/**
+ * Si un ticket cuenta en el pulso (desde la 1.19.0): **el trabajo hoja**, no
+ * su contenedor. Cuentan las subtareas y lo que no tiene subtareas —una
+ * tarea, un error o una historia sueltos—; no cuenta el padre que las tiene,
+ * porque su trabajo ya se cuenta en ellas. Las épicas se quitan antes.
+ *
+ * Hasta la 1.17 era al revés —las subtareas fuera— para no premiar a quien
+ * parte el trabajo; pero en estos equipos cómo se parte lo dicta la guía de
+ * Jira, no quien lo hace, y fuera de la cuenta quedaba casi todo lo cerrado.
+ *
+ * `null` si no llegó el tipo: sin él no se sabe qué es.
+ */
+export function cuentaEnPulso(issue: Issue): boolean | null {
+  const s = esSubtarea(issue)
+  if (s === null) return null
+  return s || (issue.fields.subtasks ?? []).length === 0
+}
+
+/** Cuántos tickets lleva cada persona, por `accountId`, sin los padres. */
 function porPersona(issues: readonly Issue[]): Map<string, number> {
   const t = new Map<string, number>()
   for (const i of issues) {
-    if (esSubtarea(i) !== false) continue
+    if (cuentaEnPulso(i) !== true) continue
     const id = i.fields.assignee?.accountId
     if (!id) continue
     t.set(id, (t.get(id) ?? 0) + 1)
@@ -441,18 +460,18 @@ export function armarPulso(d: {
   yo: string
   tramo: string
 }): PulsoArmado | null {
-  const sinSub = (xs: readonly Issue[]) => {
+  const hojas = (xs: readonly Issue[]) => {
     let n = 0
     for (const x of xs) {
-      const s = esSubtarea(x)
-      if (s === null) return null
-      if (!s) n++
+      const c = cuentaEnPulso(x)
+      if (c === null) return null
+      if (c) n++
     }
     return n
   }
-  const abren = sinSub(d.creados)
-  const cierran = sinSub(d.cerrados)
-  const abiertosDelTeam = sinSub(d.abiertos)
+  const abren = hojas(d.creados)
+  const cierran = hojas(d.cerrados)
+  const abiertosDelTeam = hojas(d.abiertos)
   if (abren === null || cierran === null || abiertosDelTeam === null) return null
   const cerradosPor = porPersona(d.cerrados)
   const abiertosPor = porPersona(d.abiertos)
@@ -474,7 +493,7 @@ export function armarPulso(d: {
     tramo: d.tramo,
     abren,
     cierran,
-    subtareas: d.cerrados.length - cierran,
+    padres: d.cerrados.length - cierran,
     tuyos,
     puesto: mejores + 1,
     personas,
@@ -495,14 +514,15 @@ export function seccionDelPulso(p: PulsoArmado, conNombres = false): string[] {
       (conNombres
         ? 'con los **nombres** de la carrera en `nombres`, en su mismo orden (`Tú` eres tú). '
         : '**sin nombres**. ') +
-      'Las subtareas no entran en `abren` ni en `cierran`. `meta` es lo ' +
+      'Cuenta el trabajo hoja: las subtareas y lo que no tiene subtareas; los padres de subtareas no entran en ' +
+      '`abren` ni en `cierran` (`padres` dice cuántos se cerraron). `meta` es lo ' +
       'abierto del Team, asignado o no, más lo cerrado en el tramo: la meta común de la carrera.',
     '',
     '```',
     `tramo: ${p.tramo}`,
     `abren: ${p.abren}`,
     `cierran: ${p.cierran}`,
-    `subtareas: ${p.subtareas}`,
+    `padres: ${p.padres}`,
     `tuyos: ${p.tuyos}`,
     `puesto: ${p.puesto}`,
     `personas: ${p.personas}`,
@@ -569,7 +589,8 @@ async function pedirPadres(cliente: Cliente, issues: readonly Issue[]): Promise<
     return new Map()
   }
 }
-const CAMPOS_PULSO = ['issuetype', 'assignee']
+/** Con `subtasks`: es lo que dice si un ticket es padre y no cuenta (1.19.0). */
+const CAMPOS_PULSO = ['issuetype', 'assignee', 'subtasks']
 
 /**
  * La línea de la cabecera que dice que la mesa es de supervisión: el panel la
@@ -645,7 +666,7 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
       yo: yo.accountId,
       tramo: tramoDe(hoy),
     })
-    if (pulso === null) sinPulso = 'a algún ticket no le llegó el tipo, y sin él no se separan las subtareas'
+    if (pulso === null) sinPulso = 'a algún ticket no le llegó el tipo, y sin él no se sabe qué cuenta'
   } catch (err) {
     sinPulso = err instanceof Error ? err.message : String(err)
   }

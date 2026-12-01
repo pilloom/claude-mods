@@ -1,7 +1,16 @@
 # Changelog
 
-## [1.18.0] — 2026-12-01
+## [1.19.0] — 2026-12-01
 
+- **El pulso cuenta el trabajo hoja**: entran las subtareas y lo que no tiene
+  subtareas —tarea, error o historia sueltos—, y **no entra el padre que tiene
+  subtareas** (ni las épicas). Era al revés: con las subtareas fuera, casi todo
+  lo cerrado quedaba sin contar y un martes con subtareas cerradas salía en
+  `- 0` y sin carrera. Vale para `abren`, `cierran`, la carrera y la meta.
+  En la mesa, la línea `subtareas:` pasa a ser `padres:` (los cerrados que no
+  cuentan). Solo el generador del mod: los guiones copiados no cambian.
+
+## [1.18.0] — 2026-12-01
 - **Modo supervisión**: la mesa pasa a ser **todo lo abierto del Team** (o del
   proyecto si no hay Team), de quien sea y sin asignar, agrupado por hilos y
   con las subtareas bajo su padre, en vez de solo lo asignado a ti o creado por
