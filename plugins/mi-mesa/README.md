@@ -150,6 +150,56 @@ deja los otros dos pegados al resumen, pero no pierde ningún ticket tuyo. Una
 subtarea que no va justo debajo de su padre —la mesa de un guion copiado que no
 las ordena— se pinta suelta con su `↑LAN-2750` al final.
 
+## Modo supervisión
+
+Desde la 1.18.0. La mesa normal es **lo tuyo**: lo abierto que tienes asignado o
+que creaste, más el padre de tus subtareas como contexto. En modo supervisión
+es **todo lo abierto del Team** —o del proyecto, si el repo no dice Team—, de
+quien sea y sin asignar, agrupado por hilos igual que siempre:
+
+```
+SUPERVISIÓN · 41 tickets · 9 hilos · 1-9/58 · generada 2026-12-01
+firma-digital (6)
+▶ 📖 LAN-2750 ALTA Login con firma digital 2/4
+  ├ ▶ LAN-2763 med  Validar la firma del certificado  → Marta
+  └ · LAN-2764 med  Guardar el certificado cifrado    → sin asignar
+```
+
+«Abierto» es lo mismo que en la mesa de siempre —todo lo que no está en
+`Done`: por hacer, en curso y bloqueado—, y el ámbito, el mismo censo que el
+marcador y la carrera: los `proyectos` y el `team` del `.mi-mesa.json`. Lo
+tuyo va sin `→`; lo de los demás lleva quién lo tiene. El pulso y la carrera
+no cambian.
+
+**Se enciende por repo y por persona**, no en el `.mi-mesa.json`: ese fichero
+es del equipo, y un `"supervision": true` ahí encendería el modo a todo el que
+haga pull. Por eso son dos capas:
+
+- **`/config` → «Modo supervisión»**: el valor por defecto de todos tus repos.
+  Apagado de fábrica.
+- **`/mi-mesa supervision on|off`** en un repo: manda sobre `/config` en ese
+  repo. Se guarda en **`.mi-mesa.local.json`**, en la raíz, que el mod apunta
+  solo en `.git/info/exclude` —como el post-it—, así que no sale en ningún
+  diff. `/mi-mesa supervision` a secas alterna, y `/mi-mesa supervision auto`
+  quita el ajuste del repo y vuelve a mandar `/config`. Tras cambiarlo pide
+  confirmar la regeneración, como la `↻`.
+
+También se pide en lenguaje normal —«pon la mesa en modo supervisión»—: la
+herramienta `mesa` lo hace con `supervision_on`, `supervision_off` y
+`supervision_auto`, y regenera.
+
+Solo con el **generador del mod**: un repo que todavía escribe la mesa con su
+guion no sabe de esto, y el mod lo dice en vez de guardarlo sin efecto. **Migrar
+no cambia nada**: el `.mi-mesa.json` que escribe `migrar` no lleva el modo, y
+cada uno lo enciende donde quiera.
+
+La cabecera de la mesa lo dice (`> 👁 **Modo supervisión**: …`), y de ahí lo
+lee el panel para poner `SUPERVISIÓN` delante de la cuenta: una mesa de 40
+tickets que no dice por qué se confunde con la tuya.
+
+⚠️ En un proyecto grande sin Team la mesa puede ser larga; la ventana de la
+mesa se desplaza igual, y la consulta tiene el tope de 5000 tickets del cliente.
+
 ## El marcador de la semana
 
 Una fila debajo de la cuenta con **lo que entra contra lo que sale**:
@@ -1085,7 +1135,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 176 tests
+claude plugin test .                # 197 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

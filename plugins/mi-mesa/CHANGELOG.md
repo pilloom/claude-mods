@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.18.0] — 2026-12-01
+
+- **Modo supervisión**: la mesa pasa a ser **todo lo abierto del Team** (o del
+  proyecto si no hay Team), de quien sea y sin asignar, agrupado por hilos y
+  con las subtareas bajo su padre, en vez de solo lo asignado a ti o creado por
+  ti. El pulso y la carrera no cambian.
+- **Se elige por repo y por persona**: «Modo supervisión» en `/config` es el
+  valor por defecto, y `/mi-mesa supervision on|off|auto` lo cambia en un
+  repo guardándolo en `.mi-mesa.local.json`, que el mod apunta en
+  `.git/info/exclude`. No va en el `.mi-mesa.json`, que es del equipo.
+  También se pide a Claude («pon la mesa en modo supervisión»): la herramienta
+  `mesa` acepta `supervision_on`, `supervision_off` y `supervision_auto`.
+- El panel pone **`SUPERVISIÓN`** delante de la cuenta cuando la mesa lo es.
+- Nada que hacer al actualizar ni al migrar: apagado de fábrica, y `migrar`
+  no lo toca. Solo funciona con el generador del mod, no con los guiones.
+
 ## [1.17.2] — 2026-11-30
 
 - **`migrar` encuentra las credenciales donde las leía tu guion.** Solo

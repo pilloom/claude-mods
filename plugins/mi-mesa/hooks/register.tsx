@@ -23,10 +23,21 @@ import {
 import { activos, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
-import { combinarJira, CONFIG_REPO, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian } from './config'
+import {
+  combinarJira,
+  CONFIG_LOCAL,
+  CONFIG_REPO,
+  conSupervision,
+  leerConfigDeRepo,
+  leerConfigLocal,
+  leerCredenciales,
+  opcionesDe,
+  rutaDeCredenciales,
+  sitioAtlassian,
+} from './config'
 import { pendientes, propuesta, proyectosDe, rutasDeCredencialesEn, teamDe, textoDe } from './migrar'
 import type { Datos } from './migrar'
-import type { ConfigDeRepo, Credenciales, OpcionesJira } from './config'
+import type { ConfigDeRepo, ConfigLocal, Credenciales, OpcionesJira } from './config'
 
 const PANE = 'mi-mesa'
 const MESA_FILE = 'docs/MI-MESA.md'
@@ -297,8 +308,16 @@ async function resolverJira($: EngineInterface, fresco = false): Promise<Resuelt
     if (perdido)
       return { delRepo: false, aviso: `Hay un ${CONFIG_REPO} en ${perdido}: muévelo a la raíz del repo, que es donde se lee` }
   }
+  // Lo tuyo en este repo, sin versionar (1.18.0): uno roto se dice, como el del repo.
+  let local: ConfigLocal | undefined
+  const fl = `${root}/${CONFIG_LOCAL}`
+  try {
+    if ((await $.fs.exists(fl)) && (await dentro($, root, fl))) local = leerConfigLocal(await $.fs.read(fl))
+  } catch (err) {
+    return { delRepo: repo !== undefined, aviso: err instanceof Error ? err.message : String(err) }
+  }
   const leido = repo?.credenciales ? await credencialesDe($, root, repo.credenciales) : {}
-  const cfg = combinarJira(personal, repo, leido.cred)
+  const cfg = combinarJira(personal, repo, leido.cred, local)
   const problema = cfg ? problemaDeConfig(cfg) : undefined
   const delRepo = repo !== undefined
   if (cfg && !problema) return { cfg, delRepo }
@@ -648,6 +667,66 @@ async function regenerarPorClaude($: EngineInterface): Promise<string> {
     return `Mesa regenerada con el generador de mi-mesa: ${tickets} tickets en ${m.hilos.length} hilos, en ${MESA_FILE}.`
   } finally {
     pulsada = false
+  }
+}
+
+/** Lo que se le puede pedir al modo supervisión de un repo. */
+type PedidoSupervision = 'on' | 'off' | 'auto' | 'alternar'
+
+/** `/mi-mesa supervision [on|off|auto]`, en lo que entiende `cambiarSupervision`. */
+function pedidoSupervision(args: string): PedidoSupervision | undefined {
+  const m = /^supervisi[oó]n(?:\s+(\S+))?\s*$/iu.exec(args.trim())
+  if (!m) return undefined
+  const v = (m[1] ?? '').toLowerCase()
+  if (!v) return 'alternar'
+  if (['on', 'si', 'sí', 'true', 'encender'].includes(v)) return 'on'
+  if (['off', 'no', 'false', 'apagar'].includes(v)) return 'off'
+  if (['auto', 'config', 'quitar'].includes(v)) return 'auto'
+  return undefined
+}
+
+/**
+ * Enciende o apaga el modo supervisión **en este repo y para ti** (1.18.0):
+ * lo escribe en `.mi-mesa.local.json`, que se apunta en `.git/info/exclude`,
+ * y dice si la mesa la escribe el mod —con un guion no hace nada—. Regenera
+ * quien llama. `auto` quita el ajuste del repo y manda `/config`.
+ *
+ * No va en el `.mi-mesa.json`: ese es del equipo, y con un pull encendería el
+ * modo a todos los que usan el repo.
+ */
+async function cambiarSupervision(
+  $: EngineInterface,
+  pedido: PedidoSupervision,
+): Promise<{ texto: string; conGenerador: boolean }> {
+  const { root } = await repoOf($)
+  const fichero = `${root}/${CONFIG_LOCAL}`
+  if ((await $.fs.exists(fichero)) && !(await dentro($, root, fichero)))
+    return { texto: `${CONFIG_LOCAL} es un enlace que sale del repo: no se toca.`, conGenerador: false }
+  const antes = (await $.fs.exists(fichero)) ? await $.fs.read(fichero) : undefined
+  let actual: boolean | undefined
+  try {
+    actual = antes ? leerConfigLocal(antes).supervision : undefined
+  } catch {
+    actual = undefined
+  }
+  const efectivo = actual ?? personal.supervision === true
+  const valor = pedido === 'auto' ? undefined : pedido === 'alternar' ? !efectivo : pedido === 'on'
+  await $.fs.write(fichero, conSupervision(antes, valor))
+  await ignorar($, root, CONFIG_LOCAL, 'Lo tuyo de «Mi mesa» en este repo (modo supervisión): no es del equipo.')
+  const queda = valor ?? personal.supervision === true
+  const texto =
+    valor === undefined
+      ? `Modo supervisión según /config en este repo: ${queda ? 'encendido' : 'apagado'}.`
+      : `Modo supervisión ${valor ? 'encendido' : 'apagado'} en este repo, solo para ti (${CONFIG_LOCAL}, fuera de git).`
+  // Lo que decide si la mesa la escribe el mod, mirado del todo: con un guion
+  // el modo no hace nada, y se dice en vez de dejarlo puesto sin efecto.
+  await refreshGuion($, (await read($, mesa)).generador, true)
+  const conGenerador = (await read($, regen)).interno === true
+  return {
+    texto: conGenerador
+      ? texto
+      : `${texto} Solo vale con el generador del mod, y este repo escribe la mesa con su guion: pídele a Claude «migra la mesa».`,
+    conGenerador,
   }
 }
 
@@ -1147,7 +1226,8 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'mi-mesa',
-      description: 'Abre el panel con los tickets de docs/MI-MESA.md del repo',
+      description:
+        'Abre el panel con los tickets de docs/MI-MESA.md del repo; «supervision [on|off|auto]» cambia el modo supervisión de este repo',
     })
     await $.command.register({
       name: 'nota',
@@ -1197,12 +1277,19 @@ export const register: Register = (on, options) => {
         'scripts/qa/listar-mi-mesa.js o tool/listar_mi_mesa.dart: ese guion reescribe la mesa con el',
         'formato viejo. Si contesta que el repo usa su guion, propón al usuario migrarlo con la herramienta',
         'migrar; si no lo quiere, corre el comando que dice.',
+        'Con accion supervision_on / supervision_off enciende o apaga el modo supervisión en este repo, solo',
+        'para el usuario —la mesa pasa a ser todo lo abierto del Team o del proyecto, de quien sea—, y',
+        'supervision_auto deja que mande /config; úsala cuando lo pida, y no edites .mi-mesa.local.json a mano.',
         'Contesta en una frase qué pasó; si falta algo de configuración, díselo al usuario tal cual.',
       ].join(' '),
       inputSchema: {
         type: 'object',
         properties: {
-          accion: { type: 'string', enum: ['regenerar'], description: 'Lo único que hace: regenerar la mesa' },
+          accion: {
+            type: 'string',
+            enum: ['regenerar', 'supervision_on', 'supervision_off', 'supervision_auto'],
+            description: 'regenerar la mesa, o cambiar el modo supervisión de este repo y regenerarla',
+          },
         },
       },
     })
@@ -1239,7 +1326,17 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: 'mi-mesa' }, async $ => {
+  on('command.run', { command: 'mi-mesa' }, async ($, e) => {
+    const args = (e.args ?? '').trim()
+    if (args) {
+      const pedido = pedidoSupervision(args)
+      if (!pedido) return { text: 'Uso: /mi-mesa abre el panel; /mi-mesa supervision [on|off|auto] cambia el modo de este repo.' }
+      await openPane($)
+      const { texto, conGenerador } = await cambiarSupervision($, pedido)
+      // Con la ↻ de siempre: su diálogo dice contra qué Jira va.
+      if (conGenerador) void regenerar($).catch(() => {})
+      return { text: conGenerador ? `${texto} Confirma para regenerar la mesa.` : texto }
+    }
     await refresh($)
     await refreshNotas($)
     await refreshPrompts($)
@@ -1282,7 +1379,13 @@ export const register: Register = (on, options) => {
     return { result: await nota($, accion, e.texto ?? '') }
   })
 
-  on('tool.call', { tool: HERRAMIENTA_MESA }, async $ => ({ result: await regenerarPorClaude($) }))
+  on('tool.call', { tool: HERRAMIENTA_MESA }, async ($, e) => {
+    const s = /^supervision_(on|off|auto)$/u.exec(String(e.accion ?? ''))?.[1] as PedidoSupervision | undefined
+    if (!s) return { result: await regenerarPorClaude($) }
+    // Sin diálogo, como `regenerar`: se escribe el modo y se regenera aquí mismo.
+    const { texto, conGenerador } = await cambiarSupervision($, s)
+    return { result: conGenerador ? `${texto} ${await regenerarPorClaude($)}` : texto }
+  })
 
   on('tool.call', { tool: HERRAMIENTA_MIGRAR }, async ($, e) => ({
     result: await migrarPorClaude($, {
@@ -1727,7 +1830,7 @@ export const register: Register = (on, options) => {
                   Lo que se les reserva son cuatro columnas: el glifo de cada una
                   y el espacio que la separa de lo de al lado. */}
               {cut(
-                `${total} tickets · ${m.hilos.length} hilos${asoma} · generada ${m.generated}`,
+                `${m.supervision ? 'SUPERVISIÓN · ' : ''}${total} tickets · ${m.hilos.length} hilos${asoma} · generada ${m.generated}`,
                 Math.max(10, width - (sobra ? 4 : 0)),
               ).padEnd(sobra ? Math.max(0, width - 4) : 0)}
             </Text>

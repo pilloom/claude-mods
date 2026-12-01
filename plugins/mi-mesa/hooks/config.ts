@@ -34,6 +34,22 @@ import type { ConfigJira } from './generador'
 /** El fichero del repositorio, en su raíz. */
 export const CONFIG_REPO = '.mi-mesa.json'
 
+/**
+ * Lo tuyo en este repositorio (desde la 1.18.0), junto al `.mi-mesa.json` y
+ * **sin versionar**: el mod lo apunta en `.git/info/exclude`, como el post-it.
+ *
+ * Existe porque el `.mi-mesa.json` es del equipo: un `"supervision": true`
+ * ahí encendería el modo a todo el que haga pull, y supervisar es de una
+ * persona en un repo, no del repo.
+ */
+export const CONFIG_LOCAL = '.mi-mesa.local.json'
+
+/** Lo que dice el `.mi-mesa.local.json`. */
+export type ConfigLocal = {
+  /** Manda sobre «Modo supervisión» de `/config` en este repo. */
+  supervision?: boolean
+}
+
 /** Lo que `/config` trae del Jira, crudo y ya sin espacios. */
 export type OpcionesJira = {
   url: string
@@ -44,6 +60,8 @@ export type OpcionesJira = {
   team: string
   noHilos: string[]
   nombres: boolean
+  /** «Modo supervisión» de `/config`: el valor por defecto de todos tus repos. */
+  supervision?: boolean
 }
 
 /** Lo que dice el `.mi-mesa.json` del repositorio. Todo es opcional. */
@@ -110,7 +128,44 @@ export function opcionesDe(options: Readonly<Record<string, unknown>>): Opciones
     team: s('jiraTeam'),
     noHilos: etiquetasDe(s('etiquetasNoHilo')),
     nombres: options.carreraConNombres === true,
+    supervision: options.supervision === true,
   }
+}
+
+/**
+ * Lee el `.mi-mesa.local.json`. Como el del repo, uno roto se dice: callarlo
+ * te dejaría en el modo que no elegiste sin saber por qué.
+ */
+export function leerConfigLocal(texto: string): ConfigLocal {
+  let j: unknown
+  try {
+    j = JSON.parse(texto)
+  } catch {
+    throw new Error(`${CONFIG_LOCAL} no es JSON válido`)
+  }
+  if (typeof j !== 'object' || j === null || Array.isArray(j)) throw new Error(`${CONFIG_LOCAL} tiene que ser un objeto`)
+  const o = j as Record<string, unknown>
+  if (o.supervision === undefined) return {}
+  if (typeof o.supervision !== 'boolean')
+    throw new Error(`«supervision» de ${CONFIG_LOCAL} tiene que ser true o false, y es «${String(o.supervision)}»`)
+  return { supervision: o.supervision }
+}
+
+/**
+ * El `.mi-mesa.local.json` con el modo puesto (`undefined`: quitarlo y que
+ * mande `/config`), sin perder lo demás que lleve.
+ */
+export function conSupervision(texto: string | undefined, valor: boolean | undefined): string {
+  let o: Record<string, unknown> = {}
+  try {
+    const j = texto ? (JSON.parse(texto) as unknown) : {}
+    if (typeof j === 'object' && j !== null && !Array.isArray(j)) o = j as Record<string, unknown>
+  } catch {
+    // Uno roto se rehace: lo único que el mod guarda ahí es esto.
+  }
+  const resto = { ...o }
+  delete resto.supervision
+  return `${JSON.stringify(valor === undefined ? resto : { ...resto, supervision: valor }, null, 2)}\n`
 }
 
 /**
@@ -195,6 +250,8 @@ export function rutaDeCredenciales(ruta: string, home: string | undefined): stri
  * - Proyectos y Team: **los del repo mandan** sobre `/config`, que es global.
  * - Etiquetas que no son hilo: las de los dos.
  * - Pausa y carrera con nombres: de `/config`, que son de cada persona.
+ * - Supervisión (1.18.0): la del `.mi-mesa.local.json` y, si no dice, la de
+ *   `/config`. Nunca del `.mi-mesa.json`, que es del equipo.
  * - Credenciales: el token de `/config` con su URL —y su correo, o si no el
  *   del fichero—; si no hay, el
  *   del fichero con **su** URL —o la de `/config` si el fichero no trae— y
@@ -204,7 +261,12 @@ export function rutaDeCredenciales(ruta: string, home: string | undefined): stri
  *   sitios. Nunca un token a una URL que no sea de Atlassian elegida por el
  *   repo.
  */
-export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Credenciales): ConfigJira | undefined {
+export function combinarJira(
+  p: OpcionesJira,
+  repo?: ConfigDeRepo,
+  cred?: Credenciales,
+  local?: ConfigLocal,
+): ConfigJira | undefined {
   const proyectos = repo?.proyectos?.length ? repo.proyectos : p.proyectos
   let url = p.url
   let email = p.email
@@ -231,6 +293,7 @@ export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Creden
   const sitio = repo?.jira ? sitioAtlassian(repo.jira) : undefined
   if (sitio) url = sitio
   if (!url || proyectos.length === 0) return undefined
+  const supervision = local?.supervision ?? p.supervision === true
   return {
     url,
     email,
@@ -243,5 +306,6 @@ export function combinarJira(p: OpcionesJira, repo?: ConfigDeRepo, cred?: Creden
     origen: repo?.proyectos?.length ? 'repo' : 'config',
     origenCredenciales,
     ...(repo?.credenciales ? { credenciales: repo.credenciales } : {}),
+    ...(supervision ? { supervision: true } : {}),
   }
 }
