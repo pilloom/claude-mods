@@ -12,8 +12,10 @@
  *   todo el equipo, y cada repo lleva el suyo: `/config` es global, y con él
  *   el proyecto de un repo se colaba en otro.
  * - **Lo de la persona** —correo y token— sale del fichero de credenciales que
- *   el repo nombra (`"credenciales": "~/.config/lanzadera/jira.env"`), si en
- *   `/config` no hay token.
+ *   el repo nombra (`"credenciales": "~/.config/lanzadera/jira.env"`) y, si no
+ *   lo nombra o no trae token, de `/config`. Desde la 1.19.1 el fichero manda
+ *   sobre `/config`: quien tiene dos cuentas de Atlassian —una por empresa— no
+ *   tenía forma de usar en un repo la que no estaba en `/config`.
  *
  * - **El sitio** (desde la 1.16.0): `"jira": "https://<sitio>.atlassian.net"`.
  *   El token es de la **cuenta** de Atlassian, no del sitio: la misma cuenta
@@ -252,10 +254,11 @@ export function rutaDeCredenciales(ruta: string, home: string | undefined): stri
  * - Pausa y carrera con nombres: de `/config`, que son de cada persona.
  * - Supervisión (1.18.0): la del `.mi-mesa.local.json` y, si no dice, la de
  *   `/config`. Nunca del `.mi-mesa.json`, que es del equipo.
- * - Credenciales: el token de `/config` con su URL —y su correo, o si no el
- *   del fichero—; si no hay, el
- *   del fichero con **su** URL —o la de `/config` si el fichero no trae— y
- *   su correo.
+ * - Credenciales: si el repo nombra un fichero y trae token, el del fichero
+ *   con **su** URL —o la de `/config` si el fichero no trae— y su correo
+ *   (1.19.1: antes mandaba `/config`, y el token de una cuenta iba al sitio de
+ *   la otra, que contesta 401). Si no, el token de `/config` con su URL —y su
+ *   correo, o si no el del fichero—.
  * - Sitio: el `jira` del repo, si lo dice, manda sobre las dos URL. Solo
  *   puede ser de Atlassian, y el token es de la cuenta: vale en todos sus
  *   sitios. Nunca un token a una URL que no sea de Atlassian elegida por el
@@ -273,18 +276,22 @@ export function combinarJira(
   let token = p.token
   // De dónde salen, para que los mensajes manden a mirar al sitio bueno.
   let origenCredenciales = '/config'
-  if (token) {
-    // El token de /config va a la URL de /config. El correo sí puede salir del
-    // fichero: no es secreto, y uno ajeno solo haría que Jira diga 401.
-    email = p.email || cred?.email || ''
-  } else if (cred?.token) {
+  // El fichero que el repo nombra manda: es la cuenta que este repo usa. El
+  // token sigue yendo solo a la URL de su propio fichero (o al sitio de
+  // Atlassian del repo), y el de /config no viaja a ninguna parte.
+  const delFichero = Boolean(cred?.token) && (Boolean(repo?.credenciales) || !token)
+  if (delFichero && cred?.token) {
     token = cred.token
     origenCredenciales = repo?.credenciales ?? 'el fichero de credenciales'
     url = cred.url || p.url
     // Con la URL del fichero, el correo también: el de `/config` no viaja a una
     // instancia que no eligió quien lo puso.
     email = cred.url ? (cred.email ?? '') : cred.email || p.email
-  } else if (!token) {
+  } else if (token) {
+    // El token de /config va a la URL de /config. El correo sí puede salir del
+    // fichero: no es secreto, y uno ajeno solo haría que Jira diga 401.
+    email = p.email || cred?.email || ''
+  } else {
     url = p.url || cred?.url || ''
     email = p.email || cred?.email || ''
   }

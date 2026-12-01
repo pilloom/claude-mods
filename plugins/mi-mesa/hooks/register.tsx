@@ -753,8 +753,9 @@ async function credencialesDelGuion($: EngineInterface, root: string): Promise<s
 }
 
 /**
- * Un fichero de credenciales con token para el sitio, como `~/…`; `undefined`
- * si no hay. Primero los que nombra el código del guion —es de donde la mesa
+ * Los ficheros de credenciales con token para el sitio, como `~/…`, en orden
+ * de preferencia (1.19.1: todos, no el primero; cuál vale lo decide `migrar`
+ * preguntándole a Jira por el proyecto). Primero los que nombra el código del guion —es de donde la mesa
  * sacaba el token hasta ahora (1.17.2)—, después `~/.config/*\/jira.env`.
  *
  * Con sitio, vale el fichero cuya `JIRA_URL` es de ese sitio, o que no trae
@@ -766,9 +767,9 @@ async function credencialesParaMigrar(
   root: string,
   sitio: string | undefined,
   guion: string | undefined,
-): Promise<{ ruta: string; cred: Credenciales; sitio?: string } | undefined> {
+): Promise<{ ruta: string; cred: Credenciales; sitio?: string }[]> {
   const casaDe = await casa($)
-  if (!casaDe) return undefined
+  if (!casaDe) return []
   const base = casaDe.replace(/\/+$/u, '')
   const candidatas: string[] = []
   if (guion && comandoDe(guion) !== undefined) {
@@ -792,13 +793,14 @@ async function credencialesParaMigrar(
   } catch {
     // Sin `find` o sin carpeta: quedan las del guion.
   }
+  const validas: { ruta: string; cred: Credenciales; sitio?: string }[] = []
   for (const ruta of [...new Set(candidatas)]) {
     const { cred } = await credencialesDe($, root, ruta)
     if (!cred?.token) continue
     const suyo = cred.url ? sitioAtlassian(cred.url) : undefined
-    if (sitio ? !cred.url || suyo === sitio : suyo !== undefined) return { ruta, cred, ...(suyo ? { sitio: suyo } : {}) }
+    if (sitio ? !cred.url || suyo === sitio : suyo !== undefined) validas.push({ ruta, cred, ...(suyo ? { sitio: suyo } : {}) })
   }
-  return undefined
+  return validas
 }
 
 /**
@@ -807,7 +809,8 @@ async function credencialesParaMigrar(
  * regenerar con el generador del mod.
  *
  * Averigua lo que puede sin preguntar —los proyectos por las claves de la mesa
- * de ahora, el sitio por su cabecera o por `/config`, y el Team pidiéndole a
+ * de ahora, el sitio por su cabecera, por el fichero de credenciales o por
+ * `/config` —el primero en el que Jira deja leer el proyecto (1.19.1)—, y el Team pidiéndole a
  * Jira el de tus tickets abiertos, que es el UUID de verdad— y lo enseña en el
  * diálogo antes de escribir nada: es un fichero versionado del repo. Lo que
  * Claude haya preguntado al usuario (`proyectos`, `team`) manda.
@@ -832,20 +835,43 @@ async function migrarPorClaude($: EngineInterface, pedido: { proyectos?: string;
     const proyectos = pedidos.length ? pedidos : proyectosDe(claves).length ? proyectosDe(claves) : personal.proyectos
     if (proyectos.length === 0)
       return 'No sé de qué proyecto de Jira es la mesa: no tiene tickets y /config no dice ninguno. Pregúntale al usuario la clave (p. ej. ABC) y vuelve a llamar con proyectos.'
-    const conocido = sitioAtlassian(m.jira ?? '') ?? sitioAtlassian(personal.url)
-    // El fichero solo hace falta si /config no trae token; si lo trae, se
-    // propone igual: es el que usan los demás del repo.
-    const cred = await credencialesParaMigrar($, root, conocido, m.generador ?? (await read($, regen)).guion)
-    const sitio = conocido ?? cred?.sitio
-    const datos: Datos = { proyectos, ...(sitio ? { sitio } : {}), ...(pedidos.length ? {} : { deducidos: true }) }
-    if (cred) datos.credenciales = cred.ruta
-    // Antes de proponer nada: ¿se podría generar con esto? Si no, no se escribe.
-    // Con el .mi-mesa.json puesto la ↻ y la herramienta mesa dejan el guion por
-    // el generador, y un generador sin token dejaba sin mesa a quien la tenía
-    // —vieja, pero suya— con su guion (1.17.1).
-    const repoPropuesto = { proyectos, ...(sitio ? { jira: sitio } : {}), ...(cred ? { credenciales: cred.ruta } : {}) }
-    const cfg = combinarJira(personal, repoPropuesto, cred?.cred)
-    const falta = cfg ? problemaDeConfig(cfg) : 'Falta la URL de Jira: «Jira: URL» en /config, o "jira" en el .mi-mesa.json'
+    // El sitio solo se da por sabido si lo dice la mesa. El de /config es el de
+    // la cuenta de /config, que puede ser de otra empresa: con él, la 1.17.2
+    // proponía el Jira de otro repo y la mesa salía con 0 tickets (1.19.1).
+    const conocido = sitioAtlassian(m.jira ?? '')
+    const creds = await credencialesParaMigrar($, root, conocido, m.generador ?? (await read($, regen)).guion)
+    // Cada fichero con su sitio y, al final, /config a secas. Vale el primero
+    // con el que Jira deja leer todos los proyectos: antes de proponer nada,
+    // ¿se podría generar con esto? Si no, no se escribe. Con el .mi-mesa.json
+    // puesto la ↻ y la herramienta mesa dejan el guion por el generador, y un
+    // generador sin token —o con el Jira equivocado— dejaba sin mesa a quien la
+    // tenía —vieja, pero suya— con su guion (1.17.1).
+    const intentos = [...creds, undefined]
+    const fallos: string[] = []
+    let elegido: { cred?: (typeof creds)[number]; sitio?: string; cfg: ConfigJira } | undefined
+    for (const cred of intentos) {
+      const sitio = conocido ?? cred?.sitio ?? sitioAtlassian(personal.url)
+      const repoPropuesto = { proyectos, ...(sitio ? { jira: sitio } : {}), ...(cred ? { credenciales: cred.ruta } : {}) }
+      const cfg = combinarJira(personal, repoPropuesto, cred?.cred)
+      const donde = cred?.ruta ?? '/config'
+      const problema = cfg ? problemaDeConfig(cfg) : 'Falta la URL de Jira: «Jira: URL» en /config, o "jira" en el .mi-mesa.json'
+      if (problema || !cfg) {
+        fallos.push(`${donde}: ${problema}`)
+        continue
+      }
+      try {
+        const cliente = clienteJira((url, init) => $.http.fetch(url, init), cfg)
+        for (const p of proyectos) await conTope($, REGEN_TIMEOUT, cliente.proyecto(p), 'Jira')
+        elegido = { ...(cred ? { cred } : {}), ...(sitio ? { sitio } : {}), cfg }
+        break
+      } catch (err) {
+        fallos.push(`${donde} en ${cfg.url}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    const datos: Datos = { proyectos, ...(elegido?.sitio ? { sitio: elegido.sitio } : {}), ...(pedidos.length ? {} : { deducidos: true }) }
+    if (elegido?.cred) datos.credenciales = elegido.cred.ruta
+    const cfg = elegido?.cfg
+    const falta = cfg ? undefined : `Con ninguna credencial se lee ${proyectos.join(', ')} — ${fallos.join(' · ')}`
     if (falta) {
       const guion = m.generador ?? 'el guion de la mesa'
       return [

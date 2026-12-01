@@ -75,8 +75,17 @@ export function explicar(status: number, cuerpo: string, que: string, donde = '/
   return `Jira contestó ${status} al ${que}${detalle ? `: ${detalle}` : ''}`
 }
 
+/**
+ * El cliente de `generar` y, además, lo que `migrar` necesita para comprobar
+ * que el proyecto existe en ese sitio con esas credenciales (1.19.1).
+ */
+export type ClienteJira = Cliente & {
+  /** Resuelve si el proyecto se deja leer; si no, lanza con lo que dijo Jira. */
+  proyecto(clave: string): Promise<void>
+}
+
 /** El cliente que usa `generar`, con las credenciales de `/config`. */
-export function clienteJira(fetch: Fetch, cfg: ConfigJira): Cliente {
+export function clienteJira(fetch: Fetch, cfg: ConfigJira): ClienteJira {
   const base = cfg.url.replace(/\/+$/u, '')
   const headers = {
     Authorization: `Basic ${base64(`${cfg.email}:${cfg.token}`)}`,
@@ -105,6 +114,10 @@ export function clienteJira(fetch: Fetch, cfg: ConfigJira): Cliente {
       }
       if (typeof j.accountId !== 'string' || !j.accountId) throw new Error('Jira no dijo quién eres')
       return { accountId: j.accountId, displayName: typeof j.displayName === 'string' ? j.displayName : '' }
+    },
+
+    async proyecto(clave) {
+      await pedir(`/rest/api/3/project/${encodeURIComponent(clave)}`, `proyecto ${clave}`)
     },
 
     async campoTeam() {

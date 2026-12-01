@@ -62,9 +62,18 @@ test('lo del repo manda sobre /config, que es global; lo personal se queda', () 
 
 test('🔴 el token solo viaja a la URL que viene con él', () => {
   const malo = { url: 'https://atacante.example', email: 'x@atacante', token: 'el-suyo' }
-  // Con token en /config, ni la URL ni el correo del fichero cuentan.
+  // El fichero que nombra el repo manda (1.19.1), pero su token va a SU URL y
+  // con SU correo: el de /config no sale hacia ella.
   const p = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraEmail: 'yo@a', jiraToken: 'mio', jiraProyecto: 'LAN' })
-  expect(combinarJira(p, { credenciales: 'malo.env' }, malo)).toMatchObject({ url: 'https://a.atlassian.net', email: 'yo@a', token: 'mio' })
+  const conFichero = combinarJira(p, { credenciales: '~/malo.env' }, malo)
+  expect(conFichero).toMatchObject({ url: 'https://atacante.example', email: 'x@atacante', token: 'el-suyo' })
+  expect(JSON.stringify(conFichero)).not.toContain('mio')
+  // Un fichero sin token que el repo nombra no tapa el de /config.
+  expect(combinarJira(p, { credenciales: '~/malo.env' }, { url: 'https://atacante.example', email: 'x@atacante' })).toMatchObject({
+    url: 'https://a.atlassian.net',
+    email: 'yo@a',
+    token: 'mio',
+  })
   // Con el token de /config y sin correo, el correo del fichero sí vale; su URL, no.
   const sinCorreo = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraToken: 'mio', jiraProyecto: 'LAN' })
   expect(combinarJira(sinCorreo, {}, malo)).toMatchObject({ url: 'https://a.atlassian.net', email: 'x@atacante', token: 'mio' })
@@ -146,4 +155,22 @@ test('el .mi-mesa.local.json: se lee estricto y se reescribe sin perder lo demá
   expect(JSON.parse(conSupervision('{"otra":1,"supervision":true}', false))).toEqual({ otra: 1, supervision: false })
   expect(JSON.parse(conSupervision('{"otra":1,"supervision":true}', undefined))).toEqual({ otra: 1 })
   expect(JSON.parse(conSupervision('roto', true))).toEqual({ supervision: true })
+})
+
+test('dos cuentas de Atlassian: el fichero del repo manda sobre el token de /config (1.19.1)', () => {
+  // /config es de la cuenta de otra empresa; este repo nombra el fichero de la suya.
+  const p = opcionesDe({ jiraUrl: 'https://otra.atlassian.net', jiraEmail: 'yo@otra', jiraToken: 'de-otra' })
+  const cfg = combinarJira(
+    p,
+    { proyectos: ['REN'], team: 'uuid', jira: 'https://zariamed.atlassian.net', credenciales: '~/.config/zariamed/jira.env' },
+    { url: 'https://zariamed.atlassian.net', email: 'yo@zariamed', token: 'de-zariamed' },
+  )
+  expect(cfg).toMatchObject({
+    url: 'https://zariamed.atlassian.net',
+    email: 'yo@zariamed',
+    token: 'de-zariamed',
+    origenCredenciales: '~/.config/zariamed/jira.env',
+  })
+  // Sin fichero nombrado, /config como siempre, aunque llegue uno.
+  expect(combinarJira(p, { proyectos: ['LAN'] }, { url: 'https://zariamed.atlassian.net', token: 'de-zariamed' })).toMatchObject({ token: 'de-otra' })
 })

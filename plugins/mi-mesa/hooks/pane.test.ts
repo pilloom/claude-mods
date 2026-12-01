@@ -1711,11 +1711,20 @@ test('en un repo con su guion, la herramienta mesa no lo corre: le da el comando
 })
 
 
-/** Un Jira que contesta el campo Team y el Team de tus tickets, para `migrar`. */
-function conJiraDeTeams(on: On): string[] {
+/**
+ * Un Jira que contesta el campo Team y el Team de tus tickets, para `migrar`.
+ * El proyecto solo existe en los sitios de `conProyecto` (por defecto, en
+ * todos); en los demás, `/project/<clave>` contesta 404 (1.19.1).
+ */
+function conJiraDeTeams(on: On, conProyecto?: readonly string[], autorizaciones?: string[]): string[] {
   const jqls: string[] = []
   on('http.fetch', async (_, e) => {
     const responde = (cuerpo: unknown) => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(cuerpo) } })
+    autorizaciones?.push(`${new URL(e.url).origin} ${String((e.init?.headers as Record<string, string> | undefined)?.Authorization ?? '')}`)
+    if (e.url.includes('/rest/api/3/project/')) {
+      if (!conProyecto || conProyecto.includes(new URL(e.url).origin)) return responde({ key: e.url.split('/').pop() })
+      return { value: { status: 404, ok: false, headers: {}, text: '{"errorMessages":["No project could be found"]}' } }
+    }
     if (e.url.endsWith('/rest/api/3/field'))
       return responde([{ id: 'customfield_10001', schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team', customId: 10001 } }])
     if (e.url.endsWith('/rest/api/3/myself')) return responde({ accountId: 'yo', displayName: 'Yo' })
@@ -1838,4 +1847,40 @@ test('sin token, el aviso dice qué fichero leía el guion', { options: { jiraUr
   conHomeYGuion(on, disco, '/home/yo')
   const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__mesa' } as never))
   expect(dicho).toMatch(/Falta el token de Jira.*; o añade "credenciales": "~\/Developer\/equipo\/jira-lite-mcp\/\.env" a \.mi-mesa\.json/)
+})
+
+test('dos cuentas: migrar elige el fichero cuyo sitio tiene el proyecto, no el de /config (1.19.1)', { options: CON_JIRA }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, "const ENV = join(homedir(), 'Developer/zariamed/jira.env')")
+  disco.set('/home/yo/Developer/zariamed/jira.env', 'JIRA_URL=https://zariamed.atlassian.net\nJIRA_EMAIL=yo@zariamed.test\nJIRA_TOKEN=de-zariamed\n')
+  conHomeYGuion(on, disco, '/home/yo')
+  const preguntas = contesta(on, 'Crear y regenerar')
+  const auth: string[] = []
+  conJiraDeTeams(on, ['https://zariamed.atlassian.net'], auth)
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar' } as never))
+  expect(preguntas).toHaveLength(1)
+  expect(JSON.parse(disco.get(`${ROOT}/.mi-mesa.json`) ?? '{}')).toEqual({
+    proyectos: ['LAN'],
+    team: '7d62bf4c-0211-44f8-8533-7c8f50da0fb6',
+    jira: 'https://zariamed.atlassian.net',
+    credenciales: '~/Developer/zariamed/jira.env',
+  })
+  expect(dicho).toMatch(/Mesa regenerada con el generador de mi-mesa/)
+  // 🔴 El token de /config no viaja nunca al sitio del fichero.
+  const secreto = `Basic ${btoa('yo@equipo.test:secreto')}`
+  expect(auth.filter(a => a.startsWith('https://zariamed.atlassian.net ')).every(a => !a.endsWith(secreto))).toBe(true)
+  expect(auth.some(a => a === `https://zariamed.atlassian.net Basic ${btoa('yo@zariamed.test:de-zariamed')}`)).toBe(true)
+})
+
+test('migrar no escribe nada si el proyecto no se deja leer en ningún sitio (1.19.1)', { options: CON_JIRA }, async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion del repo')
+  conGuion(on, disco)
+  const preguntas = contesta(on, 'Crear y regenerar')
+  conJiraDeTeams(on, [])
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__migrar' } as never))
+  expect(preguntas).toEqual([])
+  expect(disco.has(`${ROOT}/.mi-mesa.json`)).toBe(false)
+  expect(disco.get(MESA_FILE)).toEqual(MD)
+  expect(dicho).toMatch(/^No migré: .*Con ninguna credencial se lee LAN — \/config en https:\/\/equipo\.atlassian\.net: Jira no encuentra proyecto LAN \(404\)/)
 })

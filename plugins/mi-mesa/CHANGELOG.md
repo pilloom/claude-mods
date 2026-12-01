@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.19.1] — 2026-12-01
+
+- **Con dos cuentas de Atlassian, el fichero del repo manda.** Si el
+  `.mi-mesa.json` nombra `"credenciales"` y ese fichero trae token, se usan
+  su token, su correo y su URL aunque `/config` tenga otro. Hasta ahora
+  mandaba `/config`: quien tenía en `/config` la cuenta de una empresa y en
+  el repo la de otra recibía un 401 sin forma de evitarlo. El token de
+  `/config` sigue sin viajar a la URL del fichero.
+- **`migrar` comprueba que el proyecto está en el sitio que propone.** Sin
+  sitio en la cabecera de la mesa tomaba el de `/config`, que podía ser el
+  Jira de otro repo: escribía el `.mi-mesa.json` y la mesa salía con
+  **0 tickets**. Ahora prueba cada fichero de credenciales —con su sitio— y
+  después `/config`, y se queda con el primero en que Jira deja leer todos los
+  proyectos. Si no hay ninguno, no escribe nada y dice qué contestó Jira en
+  cada intento.
+
+**Si migraste con la 1.17.2 o posterior y la mesa salió vacía**: borra el
+`.mi-mesa.json`, crea `~/.config/<empresa>/jira.env` con `JIRA_URL`,
+`JIRA_EMAIL` y `JIRA_TOKEN` de la cuenta de ese repo y vuelve a pedir «migra la
+mesa».
+
 ## [1.19.0] — 2026-12-01
 
 - **El pulso cuenta el trabajo hoja**: entran las subtareas y lo que no tiene
