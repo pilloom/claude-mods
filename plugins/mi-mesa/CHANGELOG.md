@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.20.0] — 2026-12-01
+
+- **La etiqueta hace de equipo**: `"etiqueta"` en el `.mi-mesa.json` filtra el
+  censo entero —mesa, abiertos y pulso— por esa etiqueta, como `"team"` lo
+  filtra por Team. Es para el espacio con un solo Team y un repo por etiqueta
+  (IB: `ibaker-movil` y `ibaker-graphql`), donde el Team dejaba las dos mesas
+  iguales. No forma hilo ni sale con `+`, y una etiqueta sin abiertos es un
+  error y no una mesa vacía.
+- **El día que abre la semana se configura**: `"semanaAbre": "lunes"` en el
+  `.mi-mesa.json` (en español o en inglés, con o sin tilde). Mueve el tramo,
+  la fecha desde la que cuentan `abren` y `cierran`, y el texto del pulso.
+  Sin él, el martes de siempre. Un día que no se entiende es un error, no el
+  martes en silencio.
+
 ## [1.19.1] — 2026-12-01
 
 - **Con dos cuentas de Atlassian, el fichero del repo manda.** Si el

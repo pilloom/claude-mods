@@ -593,7 +593,7 @@ async function regenerarDentro($: EngineInterface, root: string, cfg: ConfigJira
   await update($, regen, () => ({ fase: 'preguntando' as const, ...fijo }))
   const host = cfg.url.replace(/^https:\/\//u, '').replace(/\/.*$/u, '')
   const ps = activos(cfg).join(', ') || cfg.proyectos.join(', ')
-  const ambito = cfg.team ? `${ps}, Team ${cfg.team.slice(0, 8)}…` : ps
+  const ambito = [ps, ...(cfg.team ? [`Team ${cfg.team.slice(0, 8)}…`] : []), ...(cfg.etiqueta ? [`etiqueta ${cfg.etiqueta}`] : [])].join(', ')
   const origen = cfg.origen === 'config' ? ` · de /config: este repo no tiene ${CONFIG_REPO}` : ''
   if (!(await confirmar($, `el generador de mi-mesa (${host} · ${ambito}${origen})`))) {
     await update($, regen, () => ({ fase: 'quieto' as const, ...fijo }))
