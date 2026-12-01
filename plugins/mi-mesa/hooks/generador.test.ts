@@ -324,3 +324,19 @@ test('modo supervisión: la mesa es todo lo abierto del censo, de quien sea, y e
   const normal = parseMesa(await generar(cliente, CFG, new Date(2026, 10, 15, 12)), 1)
   expect(normal.supervision).toBeUndefined()
 })
+
+test('el pulso cuenta el trabajo hoja: subtareas y sueltos sí, padres de subtareas no', async () => {
+  const historia = conSubtareas(i('ABC-30', [], 'Historia'), 2, 2)
+  const suelta = i('ABC-31')
+  const cerrados = [historia, sub('ABC-32', 'ABC-30'), sub('ABC-33', 'ABC-30'), suelta]
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql =>
+      jql.includes('resolutiondate') ? cerrados : jql.includes('created') ? [sub('ABC-34', 'ABC-30')] : [i('ABC-1')],
+  }
+  const md = await generar(cliente, CFG, new Date(2026, 10, 15, 12))
+  const m = parseMesa(md, 1)
+  expect(m.pulso).toMatchObject({ abren: 1, cierran: 3, tuyos: 3 })
+  expect(md).toContain('padres: 1')
+})

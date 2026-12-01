@@ -223,10 +223,9 @@ que entra, `▼7` rojo cuando no. Flecha y no el signo del neto porque los dos
 signos ya están ocupados a su izquierda: un `−7` detrás de un `+ 64 ▏- 57` es el
 tercer signo de la fila.
 
-🔴 **Las subtareas no se pintan**, aunque la mesa las cuente. Siguen fuera de las
-dos cifras que se comparan —contarlas premia a quien desglosa— y quedan en el
-fichero, en `subtareas`, para quien lo abra. En la fila eran un tercer número que
-había que explicar cada vez, y la fila existe para no tener que explicar nada.
+🔴 **Los padres que no cuentan no se pintan**: quedan en el fichero, en
+`padres`, para quien lo abra. En la fila serían un tercer número que habría que
+explicar cada vez, y la fila existe para no tener que explicar nada.
 
 ⚠️ **Y la palomita que se pediría primero, `✔️`, no sirve.** Son **dos**
 caracteres —`✔` más un selector de variación invisible— y el selector no cambia
@@ -243,11 +242,14 @@ Es **flujo, no existencias**: `abren` son los tickets *creados* en el tramo y
 mesa —esa es la línea de arriba—, que es la confusión natural y la que haría
 inútil el marcador: contra una existencia no se sabe si vas ganando.
 
-**Las subtareas no entran en la cuenta que compara.** Sin esa resta el marcador
-premia a quien desglosa: en LAN, 9 de cada 10 cierres recientes son subtareas
-de una misma persona, y un tablero que se ve enseña rápido a partir el trabajo
-en nueve trozos. La mesa las cuenta en `subtareas`, para quien abra el
-fichero, pero la fila del panel no las pinta (ver arriba).
+**Cuenta el trabajo hoja, no su contenedor** (desde la 1.19.0 del generador del
+mod). Entran las subtareas y lo que no tiene subtareas —una tarea, un error o
+una historia sueltos—; **no entra el padre que tiene subtareas**, porque su
+trabajo ya está contado en ellas, ni las épicas. Hasta la 1.17 era al revés
+—las subtareas fuera, para no premiar a quien desglosa—, pero cómo se parte el
+trabajo lo dicta la guía de Jira del equipo, no quien lo hace, y con esa regla
+casi todo lo cerrado quedaba fuera: un martes con subtareas cerradas salía
+`- 0` y sin carrera. Los guiones copiados en cada repo siguen con la regla vieja.
 
 Las cifras son del **Team entero y sin nombres**. Lo tuyo sale aparte y tu sitio
 como un número, `tú 18 · 2.º/9`: la comparación motiva y la lista de quién va
@@ -272,7 +274,7 @@ cada repositorio— en una sección `## Pulso` de `docs/MI-MESA.md`, con un
 tramo: MAR-LUN
 abren: 62
 cierran: 57
-subtareas: 31
+padres: 4
 tuyos: 18
 puesto: 2
 personas: 9
@@ -365,8 +367,8 @@ cada uno su flecha y su cifra.
 🏁🐇───🐢─🐢──────────────────🐢─────────🐢─────────🐢────────🚦
 ```
 
-Cuenta **lo mismo que el marcador**: el mismo tramo de martes a lunes, sin
-subtareas y por asignado al cerrarse.
+Cuenta **lo mismo que el marcador**: el mismo tramo de martes a lunes, el
+trabajo hoja —subtareas sí, sus padres no— y por asignado al cerrarse.
 
 🔑 **La meta es el trabajo del Team** (desde la 1.9.0), cuando el guion escribe
 `meta`: todo lo que el Team tenía que hacer en el tramo, **lo pendiente —sin
@@ -477,14 +479,14 @@ meta: 203
 carrera: 18/2 16/75 12/20 4/36 3/3
 ```
 
-La meta cuenta con el mismo criterio que los dorsales —sin subtareas, sin
-épicas— y con el mismo filtro del Team que el resto de la mesa. Los sin asignar
+La meta cuenta con el mismo criterio que los dorsales —trabajo hoja, sin
+padres de subtareas ni épicas— y con el mismo filtro del Team que el resto de la mesa. Los sin asignar
 están en la meta y no en la pista: son trabajo del Team que nadie corre todavía.
 Si la meta sale más corta que los cierres de alguien, ese alguien se queda en la
 🏁; no la pasa.
 
-Los abiertos cuentan con el mismo criterio que los cerrados —asignado, sin
-subtareas, sin épicas— y **todo lo abierto**, no solo lo que está en tu mesa
+Los abiertos cuentan con el mismo criterio que los cerrados —asignado, trabajo
+hoja, sin épicas— y **todo lo abierto**, no solo lo que está en tu mesa
 por un hilo activo: de los demás el guion no sabe qué hilos tienen. Quien tiene
 abiertos y no cerró nada también corre, pegado a la salida.
 

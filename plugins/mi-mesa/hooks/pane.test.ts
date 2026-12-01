@@ -801,9 +801,10 @@ test('con Jira en /config la ↻ usa el generador del mod, aunque la cabecera no
   expect(pedidas.every(u => u.startsWith('https://equipo.atlassian.net/rest/api/3/'))).toBe(true)
   const escrita = disco.get(MESA_FILE) ?? ''
   expect(escrita).toContain('**Generado** por `mi-mesa`')
-  expect(escrita).toContain('carrera: 2/1 1/1')
-  expect(escrita).toContain('meta: 6')
-  expect(escrita).toContain('tuyos: 2')
+  // La subtarea cerrada cuenta: el pulso es del trabajo hoja (1.19.0).
+  expect(escrita).toContain('carrera: 3/1 1/1')
+  expect(escrita).toContain('meta: 7')
+  expect(escrita).toContain('tuyos: 3')
   // La mesa es por persona: queda fuera de git en este clon.
   expect(disco.get(`${ROOT}/.git/info/exclude`) ?? '').toContain('/docs/MI-MESA.md')
   // El panel ya enseña la mesa nueva, sin guion, con su ticket y sin la pista.
