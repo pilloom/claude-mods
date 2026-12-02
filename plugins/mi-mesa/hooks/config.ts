@@ -31,6 +31,7 @@
  * commitea. Del fichero solo se leen tres variables, como texto: no se ejecuta
  * ni se expande nada.
  */
+import { diaDeLaSemana, ETIQUETA } from './generador'
 import type { ConfigJira } from './generador'
 
 /** El fichero del repositorio, en su raíz. */
@@ -72,6 +73,10 @@ export type ConfigDeRepo = {
   /** `""` es «el proyecto entero», y manda igual sobre el Team de `/config`. */
   team?: string
   noHilos?: string[]
+  /** La etiqueta que hace de equipo (desde la 1.20.0): ver `ConfigJira.etiqueta`. */
+  etiqueta?: string
+  /** El día que abre la semana (desde la 1.20.0): ver `ConfigJira.semanaAbre`. */
+  semanaAbre?: number
   /** La ruta del fichero de credenciales: `~/…`, absoluta o relativa al repo. */
   credenciales?: string
   /** El sitio de Jira del repo: solo `https://<sitio>.atlassian.net`. */
@@ -191,6 +196,18 @@ export function leerConfigDeRepo(texto: string): ConfigDeRepo {
   if (typeof o.team === 'string') out.team = o.team.trim()
   const noHilos = etiquetasDe(o.etiquetasNoHilo)
   if (noHilos.length) out.noHilos = noHilos
+  if (o.etiqueta !== undefined) {
+    // Una que no vale se dice: callarla sacaría la mesa de todos los repos.
+    const e = typeof o.etiqueta === 'string' ? o.etiqueta.trim() : ''
+    if (!ETIQUETA.test(e)) throw new Error(`«etiqueta» de ${CONFIG_REPO} tiene que ser una etiqueta de Jira, sin espacios ni comillas, y es «${String(o.etiqueta)}»`)
+    out.etiqueta = e
+  }
+  if (o.semanaAbre !== undefined) {
+    // Uno que no es un día se dice: callarlo contaría otro tramo sin que nadie lo note.
+    const dia = typeof o.semanaAbre === 'string' ? diaDeLaSemana(o.semanaAbre) : undefined
+    if (dia === undefined) throw new Error(`«semanaAbre» de ${CONFIG_REPO} tiene que ser un día de la semana («lunes», «martes»…), y es «${String(o.semanaAbre)}»`)
+    out.semanaAbre = dia
+  }
   if (typeof o.credenciales === 'string' && o.credenciales.trim()) out.credenciales = o.credenciales.trim()
   if (o.jira !== undefined) {
     // Un sitio que no vale se dice, y no se genera: callarlo y usar el de
@@ -309,6 +326,8 @@ export function combinarJira(
     enPausa: p.enPausa,
     team: repo?.team !== undefined ? repo.team : p.team,
     noHilos: [...new Set([...(repo?.noHilos ?? []), ...p.noHilos])],
+    ...(repo?.etiqueta ? { etiqueta: repo.etiqueta } : {}),
+    ...(repo?.semanaAbre !== undefined ? { semanaAbre: repo.semanaAbre } : {}),
     nombres: p.nombres,
     origen: repo?.proyectos?.length ? 'repo' : 'config',
     origenCredenciales,

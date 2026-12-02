@@ -303,7 +303,10 @@ salían mal: la que acababa parecía floja y la que empezaba, disparada.
 El `tramo` lo escribe el guion y el panel lo pinta tal cual, sin calendario
 propio: un jueves es `MAR-JUE` y la semana acabada es `MAR-LUN`. Quien sabe por
 dónde va es quien consultó Jira — **y por eso cambiar el día en que abre la
-semana no toca el mod**, solo el guion de cada repositorio. Va en tres letras y
+semana no toca el panel**: con el generador del mod es `"semanaAbre"` en el
+`.mi-mesa.json` (desde la 1.20.0; `"lunes"`, `"miércoles"`… en español o en
+inglés), y con un guion propio, el guion. El martes es el valor por defecto,
+no una regla: un equipo que revisa otro día pone ese. Va en tres letras y
 no en una porque en estas mesas el miércoles es `X` justamente porque `M` ya es
 martes: `MAR-JUE` no se puede leer de dos maneras.
 
@@ -756,9 +759,29 @@ credenciales que ya tenga:
 | --- | --- |
 | `proyectos` | las claves de Jira, en lista o separadas por comas |
 | `team` | el UUID del Team; `""` es el proyecto entero |
+| `semanaAbre` | el día que abre la semana del pulso, por su nombre (`"lunes"`); sin él, el martes (desde la 1.20.0) |
+| `etiqueta` | la etiqueta que hace de equipo: la mesa, los abiertos y el pulso se quedan con lo que la lleva, y no forma hilo (desde la 1.20.0) |
 | `etiquetasNoHilo` | se suman a las de `/config` |
 | `credenciales` | el fichero con `JIRA_URL`, `JIRA_EMAIL` y `JIRA_TOKEN` (o `JIRA_API_TOKEN`), en tu carpeta personal: `~/…` |
 | `jira` | el sitio de Jira del repo, `https://<sitio>.atlassian.net`; manda sobre la URL de `/config` y la del fichero (desde la 1.16.0) |
+
+**Un espacio sin Teams, con una etiqueta por repo** (desde la 1.20.0). Hay
+espacios de Jira con un solo Team —o ninguno— en los que lo que separa la mesa
+de un repo de la de otro es una **etiqueta** que se pone al crear cada ticket
+(`ibaker-movil` la app, `ibaker-graphql` el backend). Filtrar por Team dejaría
+las dos mesas iguales; con `"etiqueta"` el censo entero lleva
+`AND labels = "…"`, igual que lleva el Team:
+
+```json
+{ "proyectos": ["IB"], "team": "", "etiqueta": "ibaker-movil" }
+```
+
+La etiqueta no forma hilo —la llevan todos los tickets del repo, y como hilo
+los juntaría en uno— ni sale con `+`. Va **tal como se escribe en Jira**, sin
+espacios ni comillas, y una que no tiene ningún abierto es un error y no una
+mesa vacía, como un UUID de Team mal copiado. Un ticket sin la etiqueta **no
+sale en la mesa de ningún repo**: es la convención de quien la usa ponerla al
+crear.
 
 Con eso, quien ya tiene su `jira.env` instala el mod, pulsa la `↻` y tiene su
 mesa. **Lo del repo manda sobre `/config`**, que es uno para todos los repos:

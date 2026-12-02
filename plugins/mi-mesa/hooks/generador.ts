@@ -40,6 +40,20 @@ export type ConfigJira = {
   /** Etiquetas que no forman hilo, en minúsculas. */
   noHilos: readonly string[]
   /**
+   * La etiqueta que hace de equipo (desde la 1.20.0): el censo entero —mesa,
+   * abiertos y pulso— se queda con lo que la lleva, como con el Team. Es para
+   * el espacio de Jira con **un solo Team** y un repositorio por etiqueta
+   * (`ibaker-movil`, `ibaker-graphql`): filtrar por Team dejaría las dos
+   * mesas iguales. No forma hilo: la llevan todos los tickets del repo.
+   */
+  etiqueta?: string
+  /**
+   * El día que abre la semana del pulso (desde la 1.20.0), `0` domingo …
+   * `6` sábado; sin él, el martes. Es costumbre del equipo —el día de las
+   * revisiones—, así que va en el `.mi-mesa.json` y no en `/config`.
+   */
+  semanaAbre?: number
+  /**
    * «Carrera con nombres» (desde la 1.11.0): escribe la línea `nombres` del
    * pulso. Apagado, la mesa sale sin nombres, como siempre.
    */
@@ -96,11 +110,39 @@ export type Cliente = {
   buscar(jql: string, campos: readonly string[]): Promise<Issue[]>
 }
 
-/** La semana abre el martes: el lunes es la cosecha de la que acaba. */
-const DIA_QUE_ABRE = 2
+/**
+ * Por defecto la semana abre el martes: el lunes es la cosecha de la que acaba.
+ * Un repo con otra costumbre lo dice en `"semanaAbre"` (desde la 1.20.0).
+ */
+export const DIA_QUE_ABRE = 2
 const ABREV = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB']
+const NOMBRES_DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+const EN_INGLES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+/**
+ * El día que abre la semana, `0` domingo … `6` sábado, a partir de su nombre
+ * en español o en inglés, con o sin tilde; `undefined` si no es un día.
+ */
+export function diaDeLaSemana(valor: string): number | undefined {
+  const v = valor.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
+  const sinTilde = NOMBRES_DIA.map(n => n.normalize('NFD').replace(/\p{Diacritic}/gu, ''))
+  const i = sinTilde.indexOf(v)
+  if (i >= 0) return i
+  const j = EN_INGLES.indexOf(v)
+  return j >= 0 ? j : undefined
+}
+
+/** `de **martes a lunes**`, para el día que abre. */
+export function rangoDeLaSemana(abre: number = DIA_QUE_ABRE): string {
+  return `de **${NOMBRES_DIA[abre]} a ${NOMBRES_DIA[(abre + 6) % 7]}**`
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 const CLAVE_PROYECTO = /^[A-Z][A-Z0-9_]*$/u
+/**
+ * Una etiqueta de Jira: sin espacios —Jira no los admite— y sin comillas ni
+ * barras, que es lo que la sacaría de su `"…"` en el JQL.
+ */
+export const ETIQUETA = /^[^\s"'\\]+$/u
 /** La URL de una instancia: `https://` y un host limpio, con puerto si acaso. */
 export const URL_JIRA = /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u
 const SIN_HILO = 'sin hilo'
@@ -112,17 +154,17 @@ export function fechaLocal(d: Date): string {
   return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`
 }
 
-/** El martes en que empezó la semana de `hoy`, como fecha local. */
-export function inicioDeLaSemana(hoy: Date): string {
-  const desde = (hoy.getDay() - DIA_QUE_ABRE + 7) % 7
+/** El día en que empezó la semana de `hoy` (el martes, si no se dice otro), como fecha local. */
+export function inicioDeLaSemana(hoy: Date, abre: number = DIA_QUE_ABRE): string {
+  const desde = (hoy.getDay() - abre + 7) % 7
   return fechaLocal(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - desde))
 }
 
-/** `MAR-JUE` un jueves, `MAR` el propio martes. */
-export function tramoDe(hoy: Date): string {
-  const abre = ABREV[DIA_QUE_ABRE] ?? 'MAR'
+/** `MAR-JUE` un jueves, `MAR` el propio martes (con la semana en martes). */
+export function tramoDe(hoy: Date, abre: number = DIA_QUE_ABRE): string {
+  const desde = ABREV[abre] ?? 'MAR'
   const hasta = ABREV[hoy.getDay()] ?? ''
-  return hasta === abre ? abre : `${abre}-${hasta}`
+  return hasta === desde ? desde : `${desde}-${hasta}`
 }
 
 /** Si es subtarea; `null` si no se puede saber, que no es «no». */
@@ -506,11 +548,11 @@ export function armarPulso(d: {
 }
 
 /** La sección `## Pulso` tal como la lee `parsePulso`. */
-export function seccionDelPulso(p: PulsoArmado, conNombres = false): string[] {
+export function seccionDelPulso(p: PulsoArmado, conNombres = false, abre: number = DIA_QUE_ABRE): string[] {
   return [
     '## Pulso de la semana',
     '',
-    'Lo que **entra** contra lo que **sale**, de **martes a lunes**, del Team entero y ' +
+    `Lo que **entra** contra lo que **sale**, ${rangoDeLaSemana(abre)}, del Team entero y ` +
       (conNombres
         ? 'con los **nombres** de la carrera en `nombres`, en su mismo orden (`Tú` eres tú). '
         : '**sin nombres**. ') +
@@ -553,9 +595,10 @@ export function pausados(cfg: ConfigJira): string[] {
  */
 export function consultas(cfg: ConfigJira, campoTeam: number | undefined, desde: string) {
   const team = cfg.team ? ` AND cf[${campoTeam}] = "${cfg.team}"` : ''
+  const etiqueta = cfg.etiqueta ? ` AND labels = "${cfg.etiqueta}"` : ''
   const ps = activos(cfg)
   const proyecto = ps.length === 1 ? `project = "${ps[0]}"` : `project in (${ps.map(p => `"${p}"`).join(', ')})`
-  const censo = `${proyecto}${team}`
+  const censo = `${proyecto}${team}${etiqueta}`
   const abierto = `${censo} AND statusCategory != Done`
   return {
     mios: cfg.supervision
@@ -621,6 +664,10 @@ export function problemaDeConfig(cfg: ConfigJira): string | undefined {
     return 'Todos tus proyectos están en pausa: reanuda alguno en «Jira: proyectos en pausa»'
   if (cfg.team && !UUID.test(cfg.team))
     return 'El Team va por su UUID, no por su nombre: por nombre Jira contesta 0 resultados sin error'
+  if (cfg.etiqueta !== undefined && !ETIQUETA.test(cfg.etiqueta))
+    return `«${cfg.etiqueta}» no es una etiqueta de Jira: sin espacios ni comillas`
+  if (cfg.semanaAbre !== undefined && !(Number.isInteger(cfg.semanaAbre) && cfg.semanaAbre >= 0 && cfg.semanaAbre <= 6))
+    return `«${cfg.semanaAbre}» no es un día de la semana (0 domingo … 6 sábado)`
   return undefined
 }
 
@@ -639,18 +686,25 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
   const campo = cfg.team ? await cliente.campoTeam() : undefined
   if (cfg.team && campo === undefined)
     throw new Error('Esta instancia de Jira no tiene campo Team: deja el Team vacío')
-  const q = consultas(cfg, campo, inicioDeLaSemana(hoy))
+  const abre = cfg.semanaAbre ?? DIA_QUE_ABRE
+  const q = consultas(cfg, campo, inicioDeLaSemana(hoy, abre))
   const [mios, abiertos] = await Promise.all([
     cliente.buscar(q.mios, CAMPOS_MESA),
     cliente.buscar(q.abiertos, CAMPOS_PULSO),
   ])
   if (cfg.team && abiertos.length === 0)
     throw new Error(`El Team ${cfg.team} no tiene ningún abierto en ${activos(cfg).join(', ')}: revisa el UUID`)
+  // Lo mismo que el Team: una etiqueta mal escrita contesta 0 sin error, y una
+  // mesa vacía se lee como «has terminado».
+  if (cfg.etiqueta && abiertos.length === 0)
+    throw new Error(`La etiqueta ${cfg.etiqueta} no tiene ningún abierto en ${activos(cfg).join(', ')}: revisa cómo se escribe`)
+  // La etiqueta del censo la llevan todos: como hilo, los juntaría en uno.
+  const noHilos = cfg.etiqueta ? [...new Set([...cfg.noHilos, cfg.etiqueta.toLowerCase()])] : cfg.noHilos
 
   const enMesa = mios.filter(i => !esEpica(i))
   const epicas = mios.length - enMesa.length
   const sinAsignar = abiertos.filter(i => !esEpica(i) && !i.fields.assignee?.accountId).length
-  const grupos = agrupar(enMesa, cfg.noHilos, await pedirPadres(cliente, enMesa))
+  const grupos = agrupar(enMesa, noHilos, await pedirPadres(cliente, enMesa))
 
   let pulso: PulsoArmado | null = null
   let sinPulso = ''
@@ -664,7 +718,7 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
       cerrados: cerrados.filter(i => !esEpica(i)),
       abiertos: abiertos.filter(i => !esEpica(i)),
       yo: yo.accountId,
-      tramo: tramoDe(hoy),
+      tramo: tramoDe(hoy, abre),
     })
     if (pulso === null) sinPulso = 'a algún ticket no le llegó el tipo, y sin él no se sabe qué cuenta'
   } catch (err) {
@@ -675,7 +729,7 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
   const ps = activos(cfg)
   const enPausa = pausados(cfg)
   const deProyecto = `${ps.length === 1 ? 'proyecto' : 'proyectos'} ${ps.map(p => `**${p}**`).join(', ')}`
-  const ambito = cfg.team ? `${deProyecto}, Team \`${cfg.team}\`` : deProyecto
+  const ambito = [deProyecto, ...(cfg.team ? [`Team \`${cfg.team}\``] : []), ...(cfg.etiqueta ? [`etiqueta \`${cfg.etiqueta}\``] : [])].join(', ')
   const sup = cfg.supervision === true
   const out: string[] = [
     '# Mi mesa de trabajo',
@@ -698,12 +752,12 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
   for (const g of grupos) {
     out.push(`## ${g.hilo} (${g.issues.length})`, '', '```')
     for (const f of g.familias) {
-      out.push(lineaDe(f.raiz, g.hilo, yo.accountId, cfg.noHilos, { fantasma: f.fantasma }))
-      for (const h of f.hijas) out.push(lineaDe(h, g.hilo, yo.accountId, cfg.noHilos))
+      out.push(lineaDe(f.raiz, g.hilo, yo.accountId, noHilos, { fantasma: f.fantasma }))
+      for (const h of f.hijas) out.push(lineaDe(h, g.hilo, yo.accountId, noHilos))
     }
     out.push('```', '')
   }
-  if (pulso) out.push(...seccionDelPulso(pulso, cfg.nombres === true))
+  if (pulso) out.push(...seccionDelPulso(pulso, cfg.nombres === true, abre))
   out.push(
     '## Lo que NO está aquí',
     '',
@@ -711,7 +765,7 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
     // En supervisión los sin asignar están en la mesa: contarlos aquí diría que no.
     ...(sup
       ? []
-      : [`- **${sinAsignar}** abierto${sinAsignar === 1 ? '' : 's'} sin asignar en el ${cfg.team ? 'Team' : ps.length === 1 ? 'proyecto' : 'los proyectos'}.`]),
+      : [`- **${sinAsignar}** abierto${sinAsignar === 1 ? '' : 's'} sin asignar en ${cfg.etiqueta ? `la etiqueta \`${cfg.etiqueta}\`` : cfg.team ? 'el Team' : ps.length === 1 ? 'el proyecto' : 'los proyectos'}.`]),
     ...(enPausa.length
       ? [`- **${plural(enPausa.length, 'proyecto')}** en pausa, que no se consulta${enPausa.length === 1 ? '' : 'n'} ni para la mesa ni para el pulso: ${enPausa.join(', ')}.`]
       : []),

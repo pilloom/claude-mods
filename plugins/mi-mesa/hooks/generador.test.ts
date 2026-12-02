@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activos, agrupar, consultas, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
+import { activos, agrupar, consultas, diaDeLaSemana, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
 import type { Cliente, ConfigJira, Issue } from './generador'
 import { base64, clienteJira } from './jira'
 import { parseMesa } from './parse'
@@ -100,6 +100,78 @@ test('un Team con censo vacío es un error, no una mesa vacía', async () => {
   }
   const team = '7d62bf4c-0211-44f8-8533-7c8f50da0fb6'
   await expect(generar(cliente, { ...CFG, team }, new Date())).rejects.toThrow(/revisa el UUID/)
+})
+
+test('la etiqueta hace de equipo: filtra el censo entero y no forma hilo (1.20.0)', async () => {
+  // IB: un solo Team, y la etiqueta de repo separa la mesa de la app de la del backend.
+  const q = consultas({ ...CFG, etiqueta: 'ibaker-movil' }, undefined, '2026-11-10')
+  expect(q.abiertos).toBe('project = "ABC" AND labels = "ibaker-movil" AND statusCategory != Done')
+  expect(q.mios).toContain('labels = "ibaker-movil"')
+  expect(q.creados).toContain('labels = "ibaker-movil"')
+  expect(q.cerrados).toContain('labels = "ibaker-movil"')
+  expect(problemaDeConfig({ ...CFG, etiqueta: 'ibaker movil' })).toMatch(/etiqueta/)
+  expect(problemaDeConfig({ ...CFG, etiqueta: 'a" OR project = X' })).toMatch(/etiqueta/)
+
+  const vistas: string[] = []
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => {
+      vistas.push(jql)
+      return jql.includes('currentUser()')
+        ? [i('ABC-1', ['ibaker-movil', 'pagos']), i('ABC-2', ['Ibaker-Movil'])]
+        : jql.includes('created') || jql.includes('resolutiondate')
+          ? []
+          : [i('ABC-1')]
+    },
+  }
+  const md = await generar(cliente, { ...CFG, etiqueta: 'ibaker-movil' }, new Date(2026, 10, 15, 12))
+  expect(vistas.every(j => j.includes('labels = "ibaker-movil"'))).toBe(true)
+  const m = parseMesa(md, 1)
+  // Los agrupa su hilo, no la etiqueta que llevan todos.
+  expect(m.hilos.map(h => h.title)).toEqual(['pagos (1)', 'sin hilo (1)'])
+  expect(md).toContain('etiqueta `ibaker-movil`')
+  expect(md).not.toContain('+ibaker-movil')
+})
+
+test('una etiqueta con censo vacío es un error, no una mesa vacía', async () => {
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async () => [],
+  }
+  await expect(generar(cliente, { ...CFG, etiqueta: 'ibaker-movl' }, new Date())).rejects.toThrow(/revisa cómo se escribe/)
+})
+
+test('la semana abre el día que dice el repo (1.20.0)', async () => {
+  expect(diaDeLaSemana('Lunes')).toBe(1)
+  expect(diaDeLaSemana('miercoles')).toBe(3)
+  expect(diaDeLaSemana('sábado')).toBe(6)
+  expect(diaDeLaSemana('monday')).toBe(1)
+  expect(diaDeLaSemana('lun')).toBeUndefined()
+  // 2026-11-15 es domingo: con la semana en lunes empezó el 9, y el lunes 16 abre otra.
+  const domingo = new Date(2026, 10, 15, 12)
+  expect(inicioDeLaSemana(domingo, 1)).toBe('2026-11-09')
+  expect(tramoDe(domingo, 1)).toBe('LUN-DOM')
+  expect(inicioDeLaSemana(new Date(2026, 10, 16, 9), 1)).toBe('2026-11-16')
+  expect(tramoDe(new Date(2026, 10, 16, 9), 1)).toBe('LUN')
+  expect(problemaDeConfig({ ...CFG, semanaAbre: 7 })).toMatch(/día de la semana/)
+
+  const vistas: string[] = []
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => {
+      vistas.push(jql)
+      return jql.includes('currentUser()') || !(jql.includes('created') || jql.includes('resolutiondate')) ? [i('ABC-1')] : []
+    },
+  }
+  const md = await generar(cliente, { ...CFG, semanaAbre: 1 }, domingo)
+  expect(vistas.some(j => j.includes('created >= "2026-11-09"'))).toBe(true)
+  expect(parseMesa(md, 1).pulso).toMatchObject({ tramo: 'LUN-DOM' })
+  expect(md).toContain('de **lunes a domingo**')
+  // Sin decirlo, el martes de siempre.
+  expect(await generar(cliente, CFG, domingo)).toContain('de **martes a lunes**')
 })
 
 test('el cliente pagina con nextPageToken y autentica en base64 UTF-8', async () => {

@@ -26,6 +26,17 @@ test('el .mi-mesa.json del repo: proyectos, Team, etiquetas y la ruta de credenc
     credenciales: '~/.config/l/jira.env',
   })
   expect(leerConfigDeRepo('{"proyectos":"LAN"}')).toEqual({ proyectos: ['LAN'] })
+  // La etiqueta que hace de equipo (1.20.0) se queda como se escribió: en el JQL, Jira la compara tal cual.
+  expect(leerConfigDeRepo('{"proyectos":"IB","etiqueta":" ibaker-movil "}')).toEqual({ proyectos: ['IB'], etiqueta: 'ibaker-movil' })
+  expect(() => leerConfigDeRepo('{"etiqueta":"dos palabras"}')).toThrow(/«etiqueta»/)
+  expect(() => leerConfigDeRepo('{"etiqueta":""}')).toThrow(/«etiqueta»/)
+  expect(() => leerConfigDeRepo('{"etiqueta":3}')).toThrow(/«etiqueta»/)
+  // El día que abre la semana (1.20.0), por su nombre.
+  expect(leerConfigDeRepo('{"semanaAbre":"Lunes"}')).toEqual({ semanaAbre: 1 })
+  expect(() => leerConfigDeRepo('{"semanaAbre":"finde"}')).toThrow(/«semanaAbre»/)
+  expect(() => leerConfigDeRepo('{"semanaAbre":1}')).toThrow(/«semanaAbre»/)
+  expect(combinarJira(opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraToken: 't' }), { proyectos: ['IB'], semanaAbre: 1 })).toMatchObject({ semanaAbre: 1 })
+  expect(combinarJira(opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraToken: 't' }), { proyectos: ['IB'], etiqueta: 'ibaker-movil' })).toMatchObject({ etiqueta: 'ibaker-movil' })
   expect(() => leerConfigDeRepo('{proyectos')).toThrow(/no es JSON/)
   expect(() => leerConfigDeRepo('[]')).toThrow(/objeto/)
 })
