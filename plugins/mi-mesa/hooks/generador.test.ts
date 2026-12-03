@@ -412,3 +412,89 @@ test('el pulso cuenta el trabajo hoja: subtareas y sueltos sí, padres de subtar
   expect(m.pulso).toMatchObject({ abren: 1, cierran: 3, tuyos: 3 })
   expect(md).toContain('padres: 1')
 })
+
+
+test('las subtareas que el buscador no ve por Team llegan por su padre (1.20.1)', async () => {
+  // REN (zariamed): `cf[10001] = uuid` no devuelve ninguna subtarea, aunque la
+  // subtarea herede el Team; `parent in (…)` sí.
+  const team = '7d62bf4c-0211-44f8-8533-7c8f50da0fb6'
+  const historia = conSubtareas(i('REN-55', ['cobros'], 'Historia'), 4, 1)
+  const deMarta = sub('REN-396', 'REN-55')
+  deMarta.fields.assignee = { accountId: 'marta', displayName: 'Marta' }
+  deMarta.fields.reporter = { accountId: 'marta' }
+  const creadaPorMi = sub('REN-395', 'REN-55')
+  creadaPorMi.fields.assignee = null
+  creadaPorMi.fields.reporter = { accountId: 'yo' }
+  const cerrada = sub('REN-398', 'REN-55')
+  cerrada.fields.status = { statusCategory: { key: 'done' } }
+  const vistas: string[] = []
+  const ren: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => 10001,
+    buscar: async jql => {
+      vistas.push(jql)
+      if (jql.startsWith('key in')) return []
+      if (jql.includes('parent in')) {
+        if (jql.includes('cf[10001]')) return []
+        if (jql.includes('resolutiondate')) return [cerrada]
+        if (jql.includes('created')) return [sub('REN-399', 'REN-55')]
+        return [sub('REN-397', 'REN-55'), deMarta, creadaPorMi]
+      }
+      // Con el Team, solo los padres: nunca una subtarea.
+      return jql.includes('resolutiondate') || jql.includes('created') ? [] : [historia]
+    },
+  }
+  const hoy = new Date(2026, 10, 15, 12)
+  const md = await generar(ren, { ...CFG, proyectos: ['REN'], team }, hoy)
+  // La segunda consulta va sin el Team, con los padres del censo.
+  expect(vistas).toContain('issuetype in subTaskIssueTypes() AND parent in ("REN-55") AND statusCategory != Done')
+  const m = parseMesa(md, 1)
+  expect(m.hilos[0]?.tickets.map(t => [t.key, t.rama ?? '', t.padre ?? ''])).toEqual([
+    ['REN-55', '', ''],
+    ['REN-397', '├', 'REN-55'],
+    ['REN-395', '└', 'REN-55'],
+  ])
+  // El pulso cuenta las hojas: abren REN-399, cierra REN-398, y la meta tiene
+  // las tres abiertas —la de Marta también— más la cerrada.
+  expect(m.pulso).toMatchObject({ abren: 1, cierran: 1, meta: 4 })
+  expect(md).toContain('padres: 0')
+  // En supervisión, también la de Marta.
+  const sup = parseMesa(await generar(ren, { ...CFG, proyectos: ['REN'], team, supervision: true }, hoy), 1)
+  expect(sup.hilos[0]?.tickets.map(t => t.key)).toEqual(['REN-55', 'REN-397', 'REN-396', 'REN-395'])
+
+  // LAN (aroba2803): el Team ya trae la subtarea, y la unión no la duplica.
+  const lan: Cliente = {
+    ...ren,
+    buscar: async jql => {
+      if (jql.startsWith('key in')) return []
+      if (jql.includes('resolutiondate') || jql.includes('created')) return []
+      return [conSubtareas(i('LAN-1', ['pagos'], 'Historia'), 1, 0), sub('LAN-2', 'LAN-1')]
+    },
+  }
+  const ml = parseMesa(await generar(lan, { ...CFG, proyectos: ['LAN'], team }, hoy), 1)
+  expect(ml.hilos[0]?.tickets.map(t => t.key)).toEqual(['LAN-1', 'LAN-2'])
+  expect(ml.pulso).toMatchObject({ meta: 1 })
+})
+
+test('con la etiqueta, las subtareas sin ella llegan por su padre (1.20.1)', async () => {
+  // Jira no hereda las etiquetas: la subtarea sin `ibaker-movil` no entraba.
+  const historia = conSubtareas(i('IB-10', ['ibaker-movil', 'pagos'], 'Historia'), 2, 0)
+  const conEtiqueta = sub('IB-12', 'IB-10', ['ibaker-movil'])
+  const vistas: string[] = []
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => {
+      vistas.push(jql)
+      if (jql.startsWith('key in')) return []
+      if (jql.includes('parent in'))
+        return jql.includes('resolutiondate') || jql.includes('created') ? [] : [sub('IB-11', 'IB-10'), conEtiqueta]
+      return jql.includes('resolutiondate') || jql.includes('created') ? [] : [historia, conEtiqueta]
+    },
+  }
+  const md = await generar(cliente, { ...CFG, proyectos: ['IB'], etiqueta: 'ibaker-movil' }, new Date(2026, 10, 15, 12))
+  expect(vistas.filter(j => j.includes('parent in')).every(j => !j.includes('labels ='))).toBe(true)
+  const m = parseMesa(md, 1)
+  expect(m.hilos.map(h => [h.title, h.tickets.map(t => t.key)])).toEqual([['pagos (3)', ['IB-10', 'IB-12', 'IB-11']]])
+  expect(m.pulso).toMatchObject({ meta: 2 })
+})

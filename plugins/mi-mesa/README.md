@@ -129,6 +129,18 @@ Desde la 1.15.0 **cada subtarea sale debajo de su padre**, sangrada con `├` y
 - La sangría ya dice que es subtarea, así que el `✅` no se repite; otro tipo
   —una subtarea de error, `🐞`— sí se pinta.
 
+🔑 **Con Team o etiqueta, las subtareas se piden también por su padre** (desde la 1.20.1).
+Hay sitios de Jira Cloud cuyo buscador no ve el Team que la subtarea hereda
+de su padre: `cf[…] = "uuid"` no devuelve **ninguna** subtarea, aunque leída
+por su clave lo traiga (REN, en zariamed; en LAN, aroba2803, sí lo ve). Así
+que, tras las consultas del Team, el generador pide
+`issuetype in subTaskIssueTypes() AND parent in (…)` sobre los padres del
+censo —sin el Team— y une el resultado sin duplicar: para la mesa (lo tuyo
+por responsable o creador, o todo en supervisión), los abiertos y el pulso
+(`abren` y `cierran`). Donde el Team ya las trae, no cambia nada. Con la
+`etiqueta` que hace de equipo pasa lo mismo y se resuelve igual: Jira no
+hereda las etiquetas, y la subtarea que no lleva la del repo entra por su padre.
+
 Se decide **por estructura**, como el resto del generador: es subtarea lo que
 Jira marca `issuetype.subtask`, y su padre es `parent`. En una historia
 `parent` es su **épica**, y eso no la cuelga de nada.
@@ -1169,7 +1181,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 197 tests
+claude plugin test .                # 206 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
