@@ -86,6 +86,8 @@ export type Issue = {
     status?: { statusCategory?: { key?: string } } | null
     issuetype?: { name?: string; subtask?: boolean; hierarchyLevel?: number } | null
     assignee?: { accountId?: string; displayName?: string } | null
+    /** Quien lo creó: separa lo tuyo de las subtareas pedidas sin Team (1.20.1). */
+    reporter?: { accountId?: string } | null
     /**
      * El padre, en una subtarea (desde la 1.15.0). Jira lo trae con lo justo
      * —resumen, estado, prioridad y tipo—, sin etiquetas ni responsable.
@@ -607,10 +609,66 @@ export function consultas(cfg: ConfigJira, campoTeam: number | undefined, desde:
     abiertos: abierto,
     creados: `${censo} AND created >= "${desde}"`,
     cerrados: `${censo} AND statusCategory = Done AND resolutiondate >= "${desde}"`,
+    desde,
   }
 }
 
 const CAMPOS_MESA = ['summary', 'labels', 'updated', 'priority', 'status', 'issuetype', 'assignee', 'parent', 'subtasks']
+/** Los de las subtareas pedidas por su padre: los de la mesa y quién las creó. */
+const CAMPOS_HIJAS = [...CAMPOS_MESA, 'reporter']
+/** Claves por consulta en un `parent in (…)`: un JQL largo Jira lo rechaza. */
+const POR_TANDA = 100
+
+/**
+ * Los padres de subtareas de unas listas: lo que tiene `subtasks` y no es
+ * épica, sin repetir y con la clave bien formada, que es lo que va al JQL.
+ */
+export function padresConHijas(...listas: readonly (readonly Issue[])[]): string[] {
+  const ks = new Set<string>()
+  for (const xs of listas)
+    for (const x of xs)
+      if (!esEpica(x) && (x.fields.subtasks ?? []).length > 0 && CLAVE_TICKET.test(x.key)) ks.add(x.key)
+  return [...ks]
+}
+
+/**
+ * Las subtareas de esos padres que cumplen `resto`, **sin el Team** (desde la
+ * 1.20.1), en tandas de `POR_TANDA` claves.
+ *
+ * 🔴 Hay sitios de Jira Cloud (zariamed, REN) en que el buscador no ve el Team
+ * que la subtarea hereda de su padre: `cf[…] = "uuid"` no devuelve ninguna,
+ * aunque leída por su clave lo traiga. En otros (aroba2803, LAN) sí lo ve, con
+ * el mismo campo y la misma configuración. Así que las subtareas del censo se
+ * piden por su padre, que sí está en él, y se unen a lo que trajo el Team.
+ *
+ * Con la etiqueta que hace de equipo, igual: Jira no hereda las etiquetas, y
+ * la subtarea sin la etiqueta del repo no entraba en el censo de su padre.
+ */
+async function buscarHijas(
+  cliente: Cliente,
+  padres: readonly string[],
+  resto: string,
+  campos: readonly string[],
+): Promise<Issue[]> {
+  const out: Issue[] = []
+  for (let n = 0; n < padres.length; n += POR_TANDA) {
+    const tanda = padres.slice(n, n + POR_TANDA).map(k => `"${k}"`).join(', ')
+    out.push(...(await cliente.buscar(`issuetype in subTaskIssueTypes() AND parent in (${tanda})${resto}`, campos)))
+  }
+  return out
+}
+
+/** `a` y lo de `b` que no está en `a`, por clave: la unión no duplica. */
+export function unir(a: readonly Issue[], b: readonly Issue[]): Issue[] {
+  const ks = new Set(a.map(x => x.key))
+  return [...a, ...b.filter(x => !ks.has(x.key) && (ks.add(x.key), true))]
+}
+
+/** Lo más reciente primero, como el `ORDER BY updated DESC` de la mesa. */
+function porActualizacion(xs: readonly Issue[]): Issue[] {
+  const t = (x: Issue) => Date.parse(x.fields.updated ?? '') || 0
+  return [...xs].sort((a, b) => t(b) - t(a))
+}
 /** Los de un padre que no está en la mesa: sin `parent`, que sería su épica. */
 const CAMPOS_PADRE = ['summary', 'labels', 'updated', 'priority', 'status', 'issuetype', 'assignee', 'subtasks']
 
@@ -688,10 +746,23 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
     throw new Error('Esta instancia de Jira no tiene campo Team: deja el Team vacío')
   const abre = cfg.semanaAbre ?? DIA_QUE_ABRE
   const q = consultas(cfg, campo, inicioDeLaSemana(hoy, abre))
-  const [mios, abiertos] = await Promise.all([
+  const [miosDelTeam, abiertosDelTeam] = await Promise.all([
     cliente.buscar(q.mios, CAMPOS_MESA),
     cliente.buscar(q.abiertos, CAMPOS_PULSO),
   ])
+  let mios = miosDelTeam
+  let abiertos = abiertosDelTeam
+  // Con Team o etiqueta, las subtareas abiertas del censo se piden además por
+  // su padre (ver `buscarHijas`). Una sola consulta sirve a los abiertos y a la mesa:
+  // lo tuyo se separa aquí, como el `currentUser()` de `mios`.
+  if (cfg.team || cfg.etiqueta) {
+    const hijas = await buscarHijas(cliente, padresConHijas(abiertosDelTeam, miosDelTeam), ' AND statusCategory != Done', CAMPOS_HIJAS)
+    abiertos = unir(abiertosDelTeam, hijas)
+    const tuyas = cfg.supervision
+      ? hijas
+      : hijas.filter(h => h.fields.assignee?.accountId === yo.accountId || h.fields.reporter?.accountId === yo.accountId)
+    if (tuyas.length > 0) mios = porActualizacion(unir(miosDelTeam, tuyas))
+  }
   if (cfg.team && abiertos.length === 0)
     throw new Error(`El Team ${cfg.team} no tiene ningún abierto en ${activos(cfg).join(', ')}: revisa el UUID`)
   // Lo mismo que el Team: una etiqueta mal escrita contesta 0 sin error, y una
@@ -709,10 +780,22 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
   let pulso: PulsoArmado | null = null
   let sinPulso = ''
   try {
-    const [creados, cerrados] = await Promise.all([
+    let [creados, cerrados] = await Promise.all([
       cliente.buscar(q.creados, CAMPOS_PULSO),
       cliente.buscar(q.cerrados, CAMPOS_PULSO),
     ])
+    // Las subtareas del tramo, por su padre: el abierto o el que se creó o se
+    // cerró en el tramo. Sin ellas, el pulso de un sitio que no ve el Team
+    // heredado (REN) se queda sin el trabajo hoja, que es lo que cuenta.
+    if (cfg.team || cfg.etiqueta) {
+      const padres = padresConHijas(abiertos, creados, cerrados)
+      const [hCreadas, hCerradas] = await Promise.all([
+        buscarHijas(cliente, padres, ` AND created >= "${q.desde}"`, CAMPOS_PULSO),
+        buscarHijas(cliente, padres, ` AND statusCategory = Done AND resolutiondate >= "${q.desde}"`, CAMPOS_PULSO),
+      ])
+      creados = unir(creados, hCreadas)
+      cerrados = unir(cerrados, hCerradas)
+    }
     pulso = armarPulso({
       creados: creados.filter(i => !esEpica(i)),
       cerrados: cerrados.filter(i => !esEpica(i)),

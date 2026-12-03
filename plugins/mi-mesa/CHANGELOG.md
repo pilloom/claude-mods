@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.20.1] — 2026-12-03
+
+- **Las subtareas salen aunque el buscador no vea su Team.** En algunos sitios
+  de Jira Cloud (zariamed, REN) `cf[…] = "uuid"` no devuelve ninguna
+  subtarea, aunque hereden el Team del padre: la mesa pintaba las historias
+  con su `[0/5]` pero sin las filas debajo, y el pulso no contaba ninguna
+  subtarea. Con Team, el generador pide además
+  `issuetype in subTaskIssueTypes() AND parent in (…)` sobre los padres del
+  censo, sin el Team, y lo une sin duplicar: la mesa (lo tuyo por responsable
+  o creador; todo, en supervisión), los abiertos, `abren` y `cierran`. Donde
+  el Team ya las trae (LAN) sale lo mismo, con una o tres consultas más.
+- **Lo mismo con la etiqueta que hace de equipo** (IB): Jira no hereda las
+  etiquetas, así que la subtarea sin la etiqueta del repo se quedaba fuera de
+  la mesa y del pulso aunque su padre la llevara. Ahora entra por su padre.
+
 ## [1.20.0] — 2026-12-01
 
 - **La etiqueta hace de equipo**: `"etiqueta"` en el `.mi-mesa.json` filtra el
