@@ -28,6 +28,7 @@ import {
   combinarJira,
   CONFIG_LOCAL,
   CONFIG_REPO,
+  conSiguiente,
   conSupervision,
   leerConfigDeRepo,
   leerConfigLocal,
@@ -114,9 +115,19 @@ const abierto = atom({ plugin: 'mi-mesa', key: 'abierto' } as const, '')
 /**
  * La clave del ticket que Claude propuso seguir, o vacío (desde la 1.22.0).
  * La pone la herramienta `siguiente` y la quita el ▶️ de ese ticket o la
- * siguiente propuesta. Vive lo que la sesión: no se guarda en disco.
+ * siguiente propuesta.
+ *
+ * Desde la 1.24.0 se guarda también en `.mi-mesa.local.json`: el atom se
+ * vacía al limpiar el contexto —que es justo lo que se hace antes de arrancar
+ * el ticket propuesto—, al recargar el mod y al reiniciar, y la marca se perdía.
  */
 const sugerido = atom({ plugin: 'mi-mesa', key: 'sugerido' } as const, '')
+/**
+ * Si ya se recuperó la marca guardada en esta vida del atom. Es un atom y no
+ * una variable del módulo para que se vacíe a la vez que `sugerido`: así,
+ * tras limpiar el contexto, se vuelve a leer del disco.
+ */
+const sugeridoLeido = atom({ plugin: 'mi-mesa', key: 'sugeridoLeido' } as const, false)
 /**
  * La versión del mod, leída de su `plugin.json`, para la barra del título.
  *
@@ -185,9 +196,63 @@ async function marcarSiguiente($: EngineInterface, pedida: string): Promise<stri
   const fila = filaDeTicket(m, clave)
   if (fila === undefined) return `${clave} no está en la mesa de este repo; no se marcó nada.`
   await update($, sugerido, () => clave)
+  await guardarSiguiente($, clave)
   // Una fila por encima, para que se vea el contexto; el dibujado recorta.
   await update($, vista, () => Math.max(0, fila - 1))
   return `${clave} quedó marcado en el panel como el siguiente.`
+}
+
+/**
+ * Guarda el ticket que sigue en `.mi-mesa.local.json` (`undefined`: lo
+ * quita), apuntando el fichero en `.git/info/exclude`. Lo que falle aquí no
+ * deshace la marca: el panel la sigue pintando esta sesión.
+ */
+async function guardarSiguiente($: EngineInterface, clave: string | undefined): Promise<void> {
+  try {
+    const { root } = await repoOf($)
+    const fichero = `${root}/${CONFIG_LOCAL}`
+    const existe = await $.fs.exists(fichero)
+    if (existe && !(await dentro($, root, fichero))) return
+    const antes = existe ? await $.fs.read(fichero) : undefined
+    let actual: string | undefined
+    try {
+      actual = antes ? leerConfigLocal(antes).siguiente : undefined
+    } catch {
+      actual = undefined
+    }
+    // Sin cambios no se escribe: quitar una marca que no había no crea el fichero.
+    if (actual === clave) return
+    await $.fs.write(fichero, conSiguiente(antes, clave))
+    await ignorar($, root, CONFIG_LOCAL, 'Lo tuyo de «Mi mesa» en este repo: no es del equipo.')
+  } catch {
+    // Sin disco no hay recuerdo, y nada más.
+  }
+}
+
+/**
+ * Trae del disco la marca guardada, una vez por vida del atom y con la mesa
+ * ya leída: si el ticket sigue en la mesa vuelve el 👉; si ya no está —se
+ * cerró, o la mesa nueva no lo trae—, la marca se borra para que no reaparezca
+ * cuando vuelva. Una marca puesta en esta sesión manda sobre la guardada.
+ */
+async function recuperarSiguiente($: EngineInterface): Promise<void> {
+  if (await read($, sugeridoLeido)) return
+  const m = await read($, mesa)
+  if (m.error || m.hilos.length === 0) return
+  await update($, sugeridoLeido, () => true)
+  if (await read($, sugerido)) return
+  const { root } = await repoOf($)
+  const fichero = `${root}/${CONFIG_LOCAL}`
+  if (!(await $.fs.exists(fichero)) || !(await dentro($, root, fichero))) return
+  let guardada: string | undefined
+  try {
+    guardada = leerConfigLocal(await $.fs.read(fichero)).siguiente
+  } catch {
+    return
+  }
+  if (!guardada) return
+  if (filaDeTicket(m, guardada) === undefined) await guardarSiguiente($, undefined)
+  else await update($, sugerido, prev => prev || guardada)
 }
 
 /**
@@ -415,8 +480,14 @@ async function repoOf($: EngineInterface): Promise<{ root: string; repo: string;
   return { root, repo: root.split('/').filter(Boolean).pop() ?? root, file: `${root}/${MESA_FILE}` }
 }
 
-// Relee solo si el fichero cambió: listar-mi-mesa.js lo reescribe entero.
+// Relee la mesa y, ya leída, trae la marca del siguiente que hubiera guardada.
 async function refresh($: EngineInterface): Promise<void> {
+  await refreshMesa($)
+  await recuperarSiguiente($).catch(() => {})
+}
+
+// Relee solo si el fichero cambió: listar-mi-mesa.js lo reescribe entero.
+async function refreshMesa($: EngineInterface): Promise<void> {
   await leerVersion($)
   const { repo, root, file } = await repoOf($)
   try {
@@ -1061,8 +1132,11 @@ async function arrancar($: EngineInterface, t: Pick<Ticket, 'key' | 'summary'>):
   const texto = dicho.trim()
   if (!texto || texto === 'Dejarlo') return
   await $.prompt.submit({ text: texto === ARRANCA ? frase : fraseDeArranque(plantillaArranque, t, texto), asUser: true })
-  // Arrancado, ya no es una propuesta: la marca se va.
-  await update($, sugerido, prev => (prev === t.key ? '' : prev))
+  // Arrancado, ya no es una propuesta: la marca se va, también del disco.
+  if ((await read($, sugerido)) === t.key) {
+    await update($, sugerido, () => '')
+    await guardarSiguiente($, undefined)
+  }
 }
 
 /**

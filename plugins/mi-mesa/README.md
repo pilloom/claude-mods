@@ -1026,8 +1026,12 @@ hasta ella:
   marca, y la herramienta se lo dice a Claude para que no lo dé por hecho.
 - **Una marca a la vez:** la propuesta nueva quita la anterior, y pulsar el ▶️
   del ticket marcado la quita también: arrancado, ya no es una propuesta.
-- **Dura lo que la sesión:** no se guarda en disco, y al reiniciar Claude Code
-  no hay marca.
+- **Sobrevive a limpiar el contexto** (desde la 1.24.0), que es lo que se suele
+  hacer antes de arrancar el ticket propuesto, y también a recargar el mod y a
+  reiniciar Claude Code. Se guarda como `"siguiente"` en
+  `.mi-mesa.local.json`, el fichero tuyo de ese repo, fuera de git, junto a la
+  supervisión. Si al volver el ticket ya no está en la mesa, porque se cerró, la
+  marca no se pinta y se borra del fichero.
 
 Que la use depende de Claude: la descripción de la herramienta le pide hacerlo
 cada vez que sugiera el siguiente ticket, pero alguna vez puede proponer uno sin
@@ -1256,7 +1260,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 215 tests
+claude plugin test .                # 219 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

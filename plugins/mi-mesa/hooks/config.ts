@@ -51,6 +51,11 @@ export const CONFIG_LOCAL = '.mi-mesa.local.json'
 export type ConfigLocal = {
   /** Manda sobre «Modo supervisión» de `/config` en este repo. */
   supervision?: boolean
+  /**
+   * El ticket que Claude propuso seguir (desde la 1.24.0), para que el 👉
+   * sobreviva a limpiar el contexto, a recargar el mod y a reiniciar.
+   */
+  siguiente?: string
 }
 
 /** Lo que `/config` trae del Jira, crudo y ya sin espacios. */
@@ -152,27 +157,46 @@ export function leerConfigLocal(texto: string): ConfigLocal {
   }
   if (typeof j !== 'object' || j === null || Array.isArray(j)) throw new Error(`${CONFIG_LOCAL} tiene que ser un objeto`)
   const o = j as Record<string, unknown>
-  if (o.supervision === undefined) return {}
+  // La marca del siguiente la escribe el mod y no la elige nadie: una rara se
+  // ignora en vez de romper la configuración de Jira por ella.
+  const siguiente = typeof o.siguiente === 'string' && CLAVE_SIGUIENTE.test(o.siguiente) ? { siguiente: o.siguiente } : {}
+  if (o.supervision === undefined) return siguiente
   if (typeof o.supervision !== 'boolean')
     throw new Error(`«supervision» de ${CONFIG_LOCAL} tiene que ser true o false, y es «${String(o.supervision)}»`)
-  return { supervision: o.supervision }
+  return { supervision: o.supervision, ...siguiente }
 }
+
+/** Una clave de Jira, como las escribe el generador: `LAN-3243`, `MY_P-2`. */
+const CLAVE_SIGUIENTE = /^[A-Z][A-Z0-9_]*-\d+$/u
 
 /**
  * El `.mi-mesa.local.json` con el modo puesto (`undefined`: quitarlo y que
  * mande `/config`), sin perder lo demás que lleve.
  */
 export function conSupervision(texto: string | undefined, valor: boolean | undefined): string {
+  return conCampo(texto, 'supervision', valor)
+}
+
+/**
+ * El `.mi-mesa.local.json` con el ticket que sigue puesto (`undefined`:
+ * quitarlo), sin perder lo demás que lleve.
+ */
+export function conSiguiente(texto: string | undefined, clave: string | undefined): string {
+  return conCampo(texto, 'siguiente', clave)
+}
+
+/** El `.mi-mesa.local.json` con un campo puesto o quitado, y lo demás intacto. */
+function conCampo(texto: string | undefined, campo: string, valor: unknown): string {
   let o: Record<string, unknown> = {}
   try {
     const j = texto ? (JSON.parse(texto) as unknown) : {}
     if (typeof j === 'object' && j !== null && !Array.isArray(j)) o = j as Record<string, unknown>
   } catch {
-    // Uno roto se rehace: lo único que el mod guarda ahí es esto.
+    // Uno roto se rehace: lo que hay ahí lo guarda el mod, no alguien a mano.
   }
   const resto = { ...o }
-  delete resto.supervision
-  return `${JSON.stringify(valor === undefined ? resto : { ...resto, supervision: valor }, null, 2)}\n`
+  delete resto[campo]
+  return `${JSON.stringify(valor === undefined ? resto : { ...resto, [campo]: valor }, null, 2)}\n`
 }
 
 /**

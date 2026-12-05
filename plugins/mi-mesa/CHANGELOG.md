@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.24.0] — 2026-12-05
+
+- **El 👉 del ticket que sigue sobrevive a limpiar el contexto.** Se guarda
+  como `"siguiente"` en `.mi-mesa.local.json`, que es por persona y está fuera
+  de git, así que también sobrevive a recargar el mod y a reiniciar. El ▶️ de
+  ese ticket lo borra. Si al volver el ticket ya no está en la mesa, no se
+  pinta y se borra del fichero.
+
 ## [1.23.0] — 2026-12-05
 
 - **Cada ticket va en el color de su dueño.** Los tuyos, sin color; los
