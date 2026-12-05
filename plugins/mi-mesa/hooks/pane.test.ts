@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { anchoEnTerminal, parseNotas } from './parse'
+import { anchoEnTerminal, colorDe, GRIS, parseNotas } from './parse'
 
 const MD = [
   '> 🤖 **Generado** por `scripts/qa/listar-mi-mesa.js` el 2026-10-07, para **X**.',
@@ -1551,6 +1551,36 @@ test('la herramienta siguiente marca el ticket con 👉 y el ▶️ de ese ticke
   // Arrancado, deja de ser propuesta.
   await ui.press({ key: 'arrancar-LAN-2669' })
   expect(await ui.find({ type: 'Text', text: '👉 ' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('cada ticket en el color de su dueño: tuyo sin color, sin asignar en gris, ajeno en el suyo (1.23.0)', async ($, on) => {
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-11-30, para **X**.',
+    '',
+    '## pagos (4)',
+    '',
+    '```',
+    '▶  ✅ LAN-10    med  Mío en curso',
+    '·  ✅ LAN-11    med  Mío sin empezar',
+    '·  ✅ LAN-12    med  De nadie  → sin asignar',
+    '▶  ✅ LAN-13    med  De Ana en curso  → Ana Pérez',
+    '·  ✅ LAN-14    med  De Ana sin empezar  → Ana Pérez',
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  const ana = colorDe('Ana Pérez')
+  const props = async (re: RegExp) => ((await ui.find({ type: 'Text', text: re })) as { props?: Record<string, unknown> } | undefined)?.props ?? {}
+  expect(await props(/LAN-10 med  Mío en curso/)).not.toHaveProperty('color')
+  expect(await props(/LAN-10 med  Mío en curso/)).not.toHaveProperty('dimColor')
+  expect(await props(/LAN-11 med  Mío sin empezar/)).toMatchObject({ dimColor: true })
+  expect(await props(/LAN-12 med  De nadie/)).toMatchObject({ color: GRIS.tenue, italic: true })
+  expect(await props(/LAN-13 med  De Ana en curso/)).toMatchObject({ color: ana.pleno })
+  expect(await props(/LAN-14 med  De Ana sin empezar/)).toMatchObject({ color: ana.tenue })
+  expect(await props(/LAN-14 med  De Ana sin empezar/)).not.toHaveProperty('dimColor')
   await ui.unmount()
 })
 

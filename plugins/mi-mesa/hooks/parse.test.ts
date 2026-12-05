@@ -20,6 +20,10 @@ import {
   quitarNota,
   recortar,
   trozosDePulso,
+  colorDe,
+  GRIS,
+  PALETA,
+  tonoDeTicket,
 } from './parse'
 
 const SAMPLE = `# Mi mesa de trabajo
@@ -922,4 +926,49 @@ test('el título que va en la frase de arranque va entre comillas y en una líne
 
 test('el post-it parte las notas por columnas: un ✅ cuenta dos', () => {
   for (const fila of envolver('• ✅✅✅✅✅ ✅✅✅✅✅ ✅✅✅✅✅', 14)) expect(anchoEnTerminal(fila)).toBeLessThanOrEqual(14)
+})
+
+test('el tono de un ticket: lo tuyo sin color, lo sin asignar en gris y lo ajeno en su color (1.23.0)', () => {
+  expect(tonoDeTicket({ mark: '▶' })).toEqual({})
+  expect(tonoDeTicket({ mark: '·' })).toEqual({ dim: true })
+  expect(tonoDeTicket({ mark: '▶', owner: 'sin asignar' })).toEqual({ color: GRIS.pleno, italic: true })
+  expect(tonoDeTicket({ mark: '·', owner: 'Sin asignar' })).toEqual({ color: GRIS.tenue, italic: true })
+  const ana = colorDe('Ana Pérez')
+  expect(tonoDeTicket({ mark: '▶', owner: 'Ana Pérez' })).toEqual({ color: ana.pleno })
+  expect(tonoDeTicket({ mark: '·', owner: 'Ana Pérez' })).toEqual({ color: ana.tenue })
+  expect(tonoDeTicket({ mark: '🚧', owner: 'Ana Pérez' })).toEqual({ color: ana.pleno })
+  // El padre de contexto va como lo no empezado, aunque esté en curso.
+  expect(tonoDeTicket({ mark: '▶', owner: 'Ana Pérez', contexto: true })).toEqual({ color: ana.tenue })
+})
+
+test('el color de una persona sale de su nombre: estable, sin acentos ni mayúsculas, y de la paleta', () => {
+  expect(colorDe('Miguel Ángel Canto')).toEqual(colorDe('  miguel  angel canto '))
+  expect(PALETA).toContainEqual(colorDe('Allison González'))
+  // El tono lavado es el pleno a medias con el gris medio.
+  expect(PALETA[0]).toEqual({ pleno: '#2E9E5B', tenue: '#578F6E' })
+  // Ninguno es el cian de los hilos ni el rojo de los errores.
+  for (const c of PALETA) expect(['cyan', 'red', '#00FFFF', '#FF0000']).not.toContain(c.pleno)
+})
+
+test('carreraDe con nombres: cada inicial en el color de su persona, y la cifra apagada (1.23.0)', () => {
+  const ds = [
+    { cerrados: 6, abiertos: 0, nombre: 'Miguel Ángel Canto Poot' },
+    { cerrados: 3, abiertos: 2, nombre: 'Tú' },
+    { cerrados: 0, abiertos: 1, nombre: 'Allison González' },
+    { cerrados: 0, abiertos: 1, nombre: 'Wilberth Sansores' },
+  ]
+  const c = carreraDe(ds, { cerrados: 3, abiertos: 2 }, 50, undefined, true)!
+  const ma = c.cifras.find(t => t.text === 'MA')
+  expect(ma?.color).toBe(colorDe('Miguel Ángel Canto Poot').pleno)
+  // El empate lleva las iniciales de cada uno en su color, y el `·` sin color.
+  expect(c.cifras.find(t => t.text === 'AG')?.color).toBe(colorDe('Allison González').pleno)
+  expect(c.cifras.find(t => t.text === 'WS')?.color).toBe(colorDe('Wilberth Sansores').pleno)
+  // Lo tuyo, en negritas y sin color, como siempre.
+  expect(c.cifras.filter(t => t.tu).every(t => t.color === undefined)).toBe(true)
+  // La flecha de uno solo, en su color; la del empate, sin color.
+  const flechasDeColor = c.flechas.filter(t => t.color)
+  expect(flechasDeColor.map(t => t.color)).toEqual([colorDe('Miguel Ángel Canto Poot').pleno])
+  // Sin nombres, nada lleva color.
+  const sin = carreraDe(ds, { cerrados: 3, abiertos: 2 }, 50, undefined, false)!
+  expect([...sin.cifras, ...sin.flechas].some(t => t.color)).toBe(false)
 })

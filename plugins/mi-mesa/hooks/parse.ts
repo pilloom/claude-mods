@@ -644,7 +644,7 @@ export function parsePulso(text: string): Pulso | undefined {
 }
 
 /** Un trozo de una fila de la carrera; `tu` lo que va en negritas. */
-export type Tramo = { text: string; tu?: boolean }
+export type Tramo = { text: string; tu?: boolean; color?: string }
 
 /** Las tres filas de la carrera, de arriba abajo. */
 export type Carrera = { cifras: Tramo[]; flechas: Tramo[]; pista: string }
@@ -655,6 +655,81 @@ const SALIDA = '🚦'
 
 /** Las palabras de un nombre que no dan inicial: «María de la Cruz» es MC. */
 const PARTICULAS = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'da', 'das', 'do', 'dos', 'van', 'von'])
+
+/**
+ * Los colores de las personas del equipo (desde la 1.23.0): cada una con su tono
+ * pleno —lo que tiene en curso, y sus iniciales en la carrera— y el mismo tono
+ * lavado —lo que no ha empezado—.
+ *
+ * Dos tonos y no un `dimColor`: en el terminal `dimColor` no apaga el color
+ * del texto, lo cambia por el gris del tema, y un verde apagado salía gris. El
+ * lavado es el pleno mezclado a medias con un gris medio, que pierde fuerza
+ * tanto sobre fondo claro como sobre oscuro.
+ *
+ * Fuera de la paleta, a propósito, los colores que el panel ya usa para otra
+ * cosa: el cian de los hilos y del hover, el rojo de los errores y el ámbar de
+ * los avisos y del post-it.
+ */
+export const PALETA: readonly { pleno: string; tenue: string }[] = [
+  '#2E9E5B', // verde
+  '#3B7DD8', // azul
+  '#B84DB8', // magenta
+  '#7B61FF', // violeta
+  '#D9822B', // naranja
+  '#D6457A', // rosa
+].map(pleno => ({ pleno, tenue: lavar(pleno) }))
+
+/** Lo sin asignar: gris, y en cursiva para no confundirse con lo tuyo sin empezar. */
+export const GRIS = { pleno: '#8A8A8A', tenue: '#A8A8A8' }
+
+/** El tono mezclado a medias con un gris medio. */
+function lavar(hex: string): string {
+  const c = (i: number) => Math.round((parseInt(hex.slice(i, i + 2), 16) + 0x80) / 2)
+  return `#${[1, 3, 5].map(i => c(i).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+}
+
+/** El nombre como se compara: sin acentos, en minúsculas y con un espacio entre palabras. */
+function normalNombre(nombre: string): string {
+  return nombre.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/gu, ' ')
+}
+
+/**
+ * El color de una persona, sacado de su nombre y no de su orden: así es el
+ * mismo en la mesa —que escribe `→ Nombre`— y en la carrera —que escribe el
+ * mismo nombre de Jira—, y no cambia cuando cambia el orden de la carrera. Con
+ * más personas que colores, o con mala suerte, dos comparten color: el nombre
+ * sigue escrito al final de la línea.
+ */
+export function colorDe(nombre: string): { pleno: string; tenue: string } {
+  let h = 0
+  for (const ch of normalNombre(nombre)) h = (Math.imul(h, 31) + (ch.codePointAt(0) ?? 0)) >>> 0
+  return PALETA[h % PALETA.length] ?? PALETA[0]!
+}
+
+/** ¿Es el dueño de nadie? El generador escribe `→ sin asignar`. */
+export function esSinAsignar(owner: string | undefined): boolean {
+  return owner !== undefined && normalNombre(owner) === 'sin asignar'
+}
+
+/**
+ * Cómo se pinta la línea de un ticket (desde la 1.23.0): el color dice de
+ * quién es y la intensidad, en qué estado está.
+ *
+ * - **Tuyo** —sin `→`—, sin color: a plena intensidad lo empezado, apagado lo
+ *   que no (`dim`), como siempre.
+ * - **Sin asignar**, en gris y cursiva.
+ * - **De otra persona**, en su color: pleno lo empezado, lavado lo que no.
+ *
+ * Un padre ajeno de contexto no es trabajo de nadie aquí: va siempre como lo
+ * no empezado, en el color de su dueño.
+ */
+export function tonoDeTicket(t: Pick<Ticket, 'mark' | 'contexto' | 'owner'>): { color?: string; dim?: true; italic?: true } {
+  const enCurso = t.mark !== '·' && t.contexto !== true
+  if (t.owner === undefined || t.owner.trim() === '') return enCurso ? {} : { dim: true }
+  if (esSinAsignar(t.owner)) return { color: enCurso ? GRIS.pleno : GRIS.tenue, italic: true }
+  const c = colorDe(t.owner)
+  return { color: enCurso ? c.pleno : c.tenue }
+}
 
 /** ¿Es tu dorsal? El guion lo marca con `Tú` en `nombres`. */
 export function esTuNombre(nombre: string | undefined): boolean {
@@ -783,8 +858,8 @@ export function carreraDe(
   const mismo = (a: Dorsal, b: Dorsal) => a.cerrados === b.cerrados && (!conAbiertos || a.abiertos === b.abiertos)
 
   /** `corto`: la etiqueta sin iniciales, para cuando con ellas no cabe. */
-  type Corredor = { c: number; p: number; tu: boolean; x: number; lab: string; corto: string; cifra: boolean }
-  const resto = new Map<string, { d: Dorsal; n: number; quienes: string[] }>()
+  type Corredor = { c: number; p: number; tu: boolean; x: number; lab: string; corto: string; cifra: boolean; colores: string[] }
+  const resto = new Map<string, { d: Dorsal; n: number; quienes: string[]; colores: string[] }>()
   // Con `Tú` en los nombres tu dorsal se sabe seguro; sin él, se busca por cifras.
   const marcado = dorsales.findIndex(d => esTuNombre(d.nombre))
   const nombrados = conNombres && dorsales.every(d => d.nombre !== undefined)
@@ -809,12 +884,19 @@ export function carreraDe(
     const k = deMesa ? `${d.cerrados}@${avance(d)}` : String(d.cerrados)
     const prev = resto.get(k)
     const quien = iniciales.get(d)
-    resto.set(k, { d, n: (prev?.n ?? 0) + 1, quienes: [...(prev?.quienes ?? []), ...(quien ? [quien] : [])] })
+    // El color va con las iniciales, del mismo nombre que la mesa escribe en
+    // `→ Nombre`: así se sabe de un vistazo quién es quién en los dos sitios.
+    resto.set(k, {
+      d,
+      n: (prev?.n ?? 0) + 1,
+      quienes: [...(prev?.quienes ?? []), ...(quien ? [quien] : [])],
+      colores: [...(prev?.colores ?? []), ...(quien ? [colorDe(d.nombre ?? '').pleno] : [])],
+    })
   }
   const pYo = avance(yo)
   const tuLab = `${yo.cerrados} (Tú)`
-  const tu: Corredor = { c: yo.cerrados, p: pYo, tu: true, x: ideal(pYo), lab: tuLab, corto: tuLab, cifra: true }
-  const otros: Corredor[] = [...resto.values()].map(({ d, n, quienes }) => ({
+  const tu: Corredor = { c: yo.cerrados, p: pYo, tu: true, x: ideal(pYo), lab: tuLab, corto: tuLab, cifra: true, colores: [] }
+  const otros: Corredor[] = [...resto.values()].map(({ d, n, quienes, colores }) => ({
     corto: n > 1 ? `${d.cerrados}×${n}` : String(d.cerrados),
     c: d.cerrados,
     p: avance(d),
@@ -829,6 +911,7 @@ export function carreraDe(
           ? `${d.cerrados}×${n}`
           : String(d.cerrados),
     cifra: true,
+    colores: nombrados && quienes.length === n ? colores : [],
   }))
   const pMax = Math.max(pYo, ...otros.map(o => o.p))
 
@@ -909,11 +992,23 @@ export function carreraDe(
     pista[x + 1] = ''
     if (!r.cifra) continue
     const i = inicio(r)
+    // Con iniciales, cada una en el color de su persona; el `·` del empate y
+    // la cifra, apagados como siempre. Con la etiqueta corta no hay de quién.
+    const tinta: (string | undefined)[] = []
+    if (r.colores.length > 0 && r.lab !== r.corto) {
+      r.lab.split(' ')[0]?.split('·').forEach((ini, j) => {
+        if (j > 0) tinta.push(undefined)
+        for (const _ of ini) tinta.push(r.colores[j])
+      })
+    }
     for (let k = 0; k < r.lab.length; k++) {
       const ch = r.lab[k]
-      if (ch !== undefined && i + k < W) fila[i + k] = { text: ch, tu: r.tu }
+      const color = tinta[k]
+      if (ch !== undefined && i + k < W) fila[i + k] = color ? { text: ch, color } : { text: ch, tu: r.tu }
     }
-    flechas[2 + x] = { text: '▼', tu: r.tu }
+    // La flecha de uno solo va en su color; la de un empate, apagada.
+    const una = r.colores.length === 1 ? r.colores[0] : undefined
+    flechas[2 + x] = una ? { text: '▼', color: una } : { text: '▼', tu: r.tu }
   }
   return { cifras: juntar(fila), flechas: juntar(flechas), pista: `${META}${pista.join('')}${SALIDA}` }
 }
@@ -924,8 +1019,8 @@ function juntar(celdas: readonly (Tramo | undefined)[]): Tramo[] {
   for (const c of celdas) {
     const t = c ?? { text: ' ' }
     const prev = out[out.length - 1]
-    if (prev && !!prev.tu === !!t.tu) prev.text += t.text
-    else out.push(t.tu ? { text: t.text, tu: true } : { text: t.text })
+    if (prev && !!prev.tu === !!t.tu && prev.color === t.color) prev.text += t.text
+    else out.push(t.tu ? { text: t.text, tu: true } : t.color ? { text: t.text, color: t.color } : { text: t.text })
   }
   const last = out[out.length - 1]
   if (last) last.text = last.text.trimEnd()

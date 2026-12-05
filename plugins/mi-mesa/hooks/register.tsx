@@ -16,6 +16,7 @@ import {
   quitarNota,
   quitarNotaN,
   recortar,
+  tonoDeTicket,
   trozosDePulso,
   trozosDeTicket,
   urlDeTicket,
@@ -1659,9 +1660,16 @@ export const register: Register = (on, options) => {
            del borde derecho lo arranca. Dos columnas menos para la línea, que
            se rellena hasta el ▶️: así el botón queda siempre en el mismo
            sitio. La fila es el ámbito del hover, como la de cada nota. */
-        // El padre que no es tuyo va apagado, como lo que no has empezado: es
-        // contexto, no trabajo.
-        const tenue = t.mark === '·' || t.contexto === true
+        // El color dice de quién es y la intensidad, en qué estado está
+        // (1.23.0): lo tuyo sin color, lo sin asignar en gris y lo de cada
+        // persona en el suyo, pleno si está en curso y lavado si no. El padre
+        // que no es tuyo va como lo no empezado: es contexto, no trabajo.
+        const tono = tonoDeTicket(t)
+        const estilo = {
+          ...(tono.color ? { color: tono.color } : {}),
+          ...(tono.dim ? { dimColor: true } : {}),
+          ...(tono.italic ? { italic: true } : {}),
+        }
         // La instancia de la mesa manda: `/config` es una para todos los repos.
         const url = urlDeTicket(m.jira ?? jiraBase, t.key)
         // Siete columnas para los botones del borde: el ojo y el ▶️, emojis de
@@ -1687,25 +1695,41 @@ export const register: Register = (on, options) => {
                 Box en columna, y la línea se partía en tres filas. */}
             {url && clave
               ? [
-                  <Text key="antes" dimColor={tenue}>
+                  <Text key="antes" {...estilo}>
                     {antes}
                   </Text>,
-                  <Button
-                    key={`abrir-${t.key}`}
-                    plain
-                    label={clave}
-                    dimColor={tenue}
-                    hover={{ scope: `clave-${t.key}`, color: 'cyan', underline: true }}
-                    onPress={press => {
-                      void abrirTicket($, url, press.surface).catch(() => {})
-                    }}
-                  />,
-                  <Text key="despues" dimColor={tenue}>
+                  /* Un `Button` no tiene `color`: con color, la clave va de
+                     hijo en un Text, como el glifo del ojo. */
+                  tono.color ? (
+                    <Button
+                      key={`abrir-${t.key}`}
+                      plain
+                      label={clave}
+                      hover={{ scope: `clave-${t.key}`, color: 'cyan', underline: true }}
+                      onPress={press => {
+                        void abrirTicket($, url, press.surface).catch(() => {})
+                      }}
+                    >
+                      <Text {...estilo}>{clave}</Text>
+                    </Button>
+                  ) : (
+                    <Button
+                      key={`abrir-${t.key}`}
+                      plain
+                      label={clave}
+                      dimColor={tono.dim === true}
+                      hover={{ scope: `clave-${t.key}`, color: 'cyan', underline: true }}
+                      onPress={press => {
+                        void abrirTicket($, url, press.surface).catch(() => {})
+                      }}
+                    />
+                  ),
+                  <Text key="despues" {...estilo}>
                     {despues}
                   </Text>,
                 ]
               : [
-                  <Text key="linea" dimColor={tenue}>
+                  <Text key="linea" {...estilo}>
                     {`${antes}${clave}${despues}`}
                   </Text>,
                 ]}
@@ -2105,7 +2129,7 @@ export const register: Register = (on, options) => {
               {[carrera.cifras, carrera.flechas].map((fila, i) => (
                 <Box key={`carrera-${i}`} flexDirection="row">
                   {fila.map((t, j) => (
-                    <Text key={`c-${i}-${j}`} {...(t.tu ? { bold: true } : { dimColor: true })}>
+                    <Text key={`c-${i}-${j}`} {...(t.tu ? { bold: true } : t.color ? { color: t.color } : { dimColor: true })}>
                       {t.text}
                     </Text>
                   ))}

@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.23.0] — 2026-12-05
+
+- **Cada ticket va en el color de su dueño.** Los tuyos, sin color; los
+  `→ sin asignar`, en gris y cursiva; los de otra persona, en el color de esa
+  persona. La intensidad dice el estado: plena si está en curso, apagada o
+  lavada si no ha empezado. Cada persona tiene dos tonos del mismo color porque
+  `dimColor` cambia el color por el gris del tema. El color sale del nombre,
+  así que es siempre el mismo. No hace falta regenerar la mesa.
+- **En la carrera con nombres, las iniciales van en el color de su persona**,
+  el mismo que sus tickets en la mesa.
+
 ## [1.22.1] — 2026-12-05
 
 - **El 👉 ya no descuadra el árbol.** En una subtarea se ponía delante de la

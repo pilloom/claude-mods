@@ -1220,11 +1220,43 @@ abajo van en **negro**, que es lo que contrasta en un tema claro. **En un tema o
 las dos se verían apagadas**: están en un solo sitio cada una, al final de
 `hooks/register.tsx`, y se cambian por el color del tema que prefieras.
 
+### De quién es cada ticket
+
+Desde la 1.23.0, el color de la línea dice de quién es el ticket y la
+intensidad, en qué estado está:
+
+| Ticket | En curso (`▶`, `🚧`) | Sin empezar (`·`) |
+| --- | --- | --- |
+| Tuyo (sin `→`) | sin color, intensidad plena | apagado, como siempre |
+| `→ sin asignar` | gris, en cursiva | gris más claro, en cursiva |
+| `→ Otra persona` | su color, pleno | su color, lavado |
+
+El padre ajeno de contexto va como lo no empezado, en el color de su dueño. Los
+datos ya están en la mesa, en el `→ Nombre` que escribe el generador, así que
+vale para las mesas que ya tienes sin regenerarlas.
+
+- **Dos tonos por persona y no `dimColor`.** En el terminal, `dimColor` no
+  apaga el color del texto: lo cambia por el gris del tema, y un verde apagado
+  salía gris. El tono lavado es el pleno mezclado a medias con un gris medio.
+- **Son hex fijos**, a diferencia del resto del panel: el tema no trae colores
+  para personas. Son tonos medios, para que se lean sobre fondo claro y oscuro.
+  Si alguno no se lee bien en tu tema, están en `PALETA`, en `hooks/parse.ts`.
+- **El color sale del nombre, no del orden.** Cada persona tiene siempre el
+  mismo, en la mesa y en la carrera, aunque cambie el orden de la carrera. Hay
+  seis colores: con más personas, o con mala suerte, dos comparten color, y el
+  nombre sigue escrito al final de la línea. Fuera de la paleta van el cian de
+  los hilos, el rojo de los errores y el ámbar de los avisos.
+- **Lo sin asignar va en cursiva** además de gris: tus tickets sin empezar
+  también salen grises, y sin la cursiva solo los separaría el texto.
+- **En la carrera**, con «Carrera con nombres» encendido, las iniciales de
+  cada persona van en su color, y la flecha también si corre sola. La cifra y
+  el `·` de un empate siguen apagados, y lo tuyo, en negritas y sin color.
+
 ## Desarrollo
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 211 tests
+claude plugin test .                # 215 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
