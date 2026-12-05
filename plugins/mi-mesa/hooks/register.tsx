@@ -68,6 +68,8 @@ const HERRAMIENTA = 'mcp__mi-mesa__nota'
 const HERRAMIENTA_MESA = 'mcp__mi-mesa__mesa'
 /** La herramienta con la que Claude pasa un repo del guion al generador (1.17.0). */
 const HERRAMIENTA_MIGRAR = 'mcp__mi-mesa__migrar'
+/** La herramienta con la que Claude marca el ticket que propone seguir (1.22.0). */
+const HERRAMIENTA_SIGUIENTE = 'mcp__mi-mesa__siguiente'
 /** Lo que hay que contestar para que `migrar` escriba el `.mi-mesa.json`. */
 const CREA = 'Crear y regenerar'
 /** Cuántos de tus mensajes guarda y pinta el cuarto de abajo. */
@@ -100,6 +102,20 @@ const regen = atom({ plugin: 'mi-mesa', key: 'regen' } as const, QUIETO)
  * desplazar. La ventana es del mod, y `ui.scroll` la mueve.
  */
 const vista = atom({ plugin: 'mi-mesa', key: 'vista' } as const, 0)
+/**
+ * La clave del ticket cuyo título se lee entero debajo de su fila, o vacío
+ * (desde la 1.21.0). Lo abre y lo cierra el ojo de cada ticket.
+ *
+ * Uno solo y no un conjunto: es para leer un título que el ancho del panel
+ * corta, no para desplegar la mesa entera, y abrir otro cierra el anterior.
+ */
+const abierto = atom({ plugin: 'mi-mesa', key: 'abierto' } as const, '')
+/**
+ * La clave del ticket que Claude propuso seguir, o vacío (desde la 1.22.0).
+ * La pone la herramienta `siguiente` y la quita el ▶️ de ese ticket o la
+ * siguiente propuesta. Vive lo que la sesión: no se guarda en disco.
+ */
+const sugerido = atom({ plugin: 'mi-mesa', key: 'sugerido' } as const, '')
 /**
  * La versión del mod, leída de su `plugin.json`, para la barra del título.
  *
@@ -134,6 +150,43 @@ async function leerVersion($: EngineInterface): Promise<void> {
 function filasDeMesa(m: Mesa): number {
   const tickets = m.hilos.reduce((n, h) => n + h.tickets.length, 0)
   return m.hilos.length + tickets + Math.max(0, m.hilos.length - 1)
+}
+
+/**
+ * En qué fila de la mesa aplanada está un ticket tuyo, con la misma cuenta
+ * que `filasDeMesa`; `undefined` si no está o es un padre de contexto.
+ */
+function filaDeTicket(m: Mesa, clave: string): number | undefined {
+  let fila = 0
+  for (const [i, hilo] of m.hilos.entries()) {
+    if (i > 0) fila++
+    fila++
+    for (const t of hilo.tickets) {
+      if (t.key === clave && !t.contexto) return fila
+      fila++
+    }
+  }
+  return undefined
+}
+
+/**
+ * Marca el ticket que Claude propone seguir y lleva la ventana hasta él.
+ *
+ * Solo una clave que esté en la mesa y sea tuya: un ticket que no está no
+ * tiene fila que marcar, y decirlo es lo que hace que Claude no dé por hecho
+ * que se marcó.
+ */
+async function marcarSiguiente($: EngineInterface, pedida: string): Promise<string> {
+  const clave = pedida.trim().toUpperCase()
+  if (!clave) return 'Falta la clave del ticket; no se marcó nada.'
+  await refresh($)
+  const m = await read($, mesa)
+  const fila = filaDeTicket(m, clave)
+  if (fila === undefined) return `${clave} no está en la mesa de este repo; no se marcó nada.`
+  await update($, sugerido, () => clave)
+  // Una fila por encima, para que se vea el contexto; el dibujado recorta.
+  await update($, vista, () => Math.max(0, fila - 1))
+  return `${clave} quedó marcado en el panel como el siguiente.`
 }
 
 /**
@@ -953,7 +1006,7 @@ async function confirmar($: EngineInterface, con: string): Promise<boolean> {
   }
 }
 
-/** La opción del diálogo del `▷` que envía la frase tal cual. */
+/** La opción del diálogo del ▶️ que envía la frase tal cual. */
 const ARRANCA = 'Arrancar'
 
 /**
@@ -1007,6 +1060,8 @@ async function arrancar($: EngineInterface, t: Pick<Ticket, 'key' | 'summary'>):
   const texto = dicho.trim()
   if (!texto || texto === 'Dejarlo') return
   await $.prompt.submit({ text: texto === ARRANCA ? frase : fraseDeArranque(plantillaArranque, t, texto), asUser: true })
+  // Arrancado, ya no es una propuesta: la marca se va.
+  await update($, sugerido, prev => (prev === t.key ? '' : prev))
 }
 
 /**
@@ -1319,6 +1374,25 @@ export const register: Register = (on, options) => {
         },
       },
     })
+    // La que usa Claude para marcar en el panel el ticket que propone seguir
+    // (1.22.0).
+    await $.tool.register({
+      name: 'siguiente',
+      isDeferred: false,
+      description: [
+        'Marca en el panel «Mi mesa» el ticket que le propones al usuario como el siguiente a trabajar.',
+        'Úsala cada vez que, al terminar una tarea o al cerrar un ticket, sugieras qué ticket seguir: pasa',
+        'su clave (p. ej. LAN-2754). Solo marca la fila en el panel; no lo arranca ni toca Jira.',
+        'Contesta si quedó marcado; si la clave no está en la mesa, no marca nada y lo dice.',
+      ].join(' '),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          clave: { type: 'string', description: 'La clave del ticket que propones seguir, tal como sale en la mesa' },
+        },
+        required: ['clave'],
+      },
+    })
     await $.tool.register({
       name: 'migrar',
       isDeferred: false,
@@ -1413,6 +1487,10 @@ export const register: Register = (on, options) => {
     return { result: conGenerador ? `${texto} ${await regenerarPorClaude($)}` : texto }
   })
 
+  on('tool.call', { tool: HERRAMIENTA_SIGUIENTE }, async ($, e) => ({
+    result: await marcarSiguiente($, typeof e.clave === 'string' ? e.clave : ''),
+  }))
+
   on('tool.call', { tool: HERRAMIENTA_MIGRAR }, async ($, e) => ({
     result: await migrarPorClaude($, {
       ...(typeof e.proyectos === 'string' ? { proyectos: e.proyectos } : {}),
@@ -1469,7 +1547,11 @@ export const register: Register = (on, options) => {
    */
   on('ui.scroll', { requestId: PANE }, async ($, e) => {
     const m = await read($, mesa)
-    const tope = Math.max(0, filasDeMesa(m) - 1)
+    // El título abierto suma filas que aquí no se saben contar sin el ancho:
+    // se cuenta de más, una por cada 20 caracteres, y el dibujado recorta.
+    const leyendo = await read($, abierto)
+    const titulo = leyendo ? m.hilos.flatMap(h => h.tickets).find(t => t.key === leyendo)?.summary : undefined
+    const tope = Math.max(0, filasDeMesa(m) + (titulo ? Math.ceil(titulo.length / 20) : 0) - 1)
     const prev = await read($, vista)
     const desde = Math.min(tope, Math.max(0, Math.min(prev, tope) + e.by))
     if (desde !== prev) await update($, vista, () => desde)
@@ -1483,6 +1565,8 @@ export const register: Register = (on, options) => {
     const post = await read($, notas)
     const reg = await read($, regen)
     const mirilla = await read($, vista)
+    const leyendo = await read($, abierto)
+    const propuesto = await read($, sugerido)
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
     const total = m.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
     // El ancho es el del cuerpo del Pane, que es lo que una barra o una regla
@@ -1571,18 +1655,25 @@ export const register: Register = (on, options) => {
            caracteres y descuenta el ` → dueño`: pasarse de ancho envuelve la
            línea, descuadra la ventana —que cuenta una fila por ticket— y la
            caja de arriba pierde una fila por algún sitio. */
-        /* La clave abre el ticket en Jira —si hay URL en `/config`— y el `▷`
+        /* La clave abre el ticket en Jira —si hay URL en `/config`— y el ▶️
            del borde derecho lo arranca. Dos columnas menos para la línea, que
-           se rellena hasta el `▷`: así el botón queda siempre en el mismo
+           se rellena hasta el ▶️: así el botón queda siempre en el mismo
            sitio. La fila es el ámbito del hover, como la de cada nota. */
         // El padre que no es tuyo va apagado, como lo que no has empezado: es
         // contexto, no trabajo.
         const tenue = t.mark === '·' || t.contexto === true
         // La instancia de la mesa manda: `/config` es una para todos los repos.
         const url = urlDeTicket(m.jira ?? jiraBase, t.key)
-        const { antes, clave, despues } = trozosDeTicket(t, Math.max(1, width - 3))
+        // Siete columnas para los botones del borde: el ojo y el ▶️, emojis de
+        // dos cada uno, y los dos espacios que los separan.
+        // El propuesto lleva 👉 delante: tres columnas que salen de su propia
+        // línea, no de las demás, para que los botones sigan en su sitio.
+        const siguiente = propuesto === t.key && !t.contexto
+        const { antes, clave, despues } = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente ? 3 : 0)))
+        const abiertoEste = leyendo === t.key
         filas.push(
           <Box key={`${t.contexto ? 'contexto-' : ''}${t.key}`} flexDirection="row" flexShrink={0}>
+            {siguiente ? <Text key="siguiente">👉 </Text> : null}
             {/* Un arreglo y no un Fragment: el motor dibuja el Fragment como una
                 Box en columna, y la línea se partía en tres filas. */}
             {url && clave
@@ -1610,24 +1701,62 @@ export const register: Register = (on, options) => {
                   </Text>,
                 ]}
             <Text> </Text>
+            {/* El ojo abre el título entero debajo de la fila (1.21.0). Va en
+                todos, padres ajenos incluidos: leer no arranca nada. Encendido
+                mientras está abierto, para que se vea qué fila lo tiene. */}
+            <Button
+              key={`leer-${t.key}`}
+              plain
+              label={abiertoEste ? `Cerrar el título de ${t.key}` : `Leer el título de ${t.key}`}
+              hover={{ color: 'cyan', bold: true }}
+              onPress={() => {
+                void update($, abierto, prev => (prev === t.key ? '' : t.key)).catch(() => {})
+              }}
+            >
+              {/* Un `Button` no tiene `color` propio: el glifo va de hijo,
+                  como la `↻` del título. Es el emoji 👁️ con su selector
+                  FE0F, que lo pide en presentación emoji —dos columnas, como
+                  el ✅ de la línea— en lugar del glifo de texto, cuyo ancho
+                  cambia de un terminal a otro. Un `◉` se leía como un punto.
+                  Abierto va en negritas; el color no tiñe un emoji. */}
+              <Text {...(abiertoEste ? { bold: true } : { dimColor: true })}>👁️</Text>
+            </Button>
+            <Text> </Text>
             {/* El padre que no es tuyo no se arranca: en su sitio, un hueco del
                 mismo ancho para que la fila mida lo mismo que las demás. */}
+            {/* Desde la 1.21.0 es el emoji ▶️ y no el `▷`: con el ojo al
+                lado, un glifo de texto se perdía entre dos emojis. Lleva el
+                selector FE0F, que lo pide en presentación emoji —dos columnas—
+                y lo distingue del `▶` de texto que marca lo empezado al
+                principio de la línea. El hueco del padre ajeno mide dos. */}
             {t.contexto ? (
-              <Text> </Text>
+              <Text>{'  '}</Text>
             ) : (
               <Button
                 key={`arrancar-${t.key}`}
                 plain
-                dimColor
-                label="▷"
-                hover={{ color: 'green', bold: true }}
+                label={`Arrancar ${t.key}`}
+                hover={{ bold: true }}
                 onPress={() => {
                   void arrancar($, t).catch(() => {})
                 }}
-              />
+              >
+                <Text>▶️</Text>
+              </Button>
             )}
           </Box>,
         )
+        // El título entero, envuelto al ancho y sangrado bajo la fila, como
+        // filas de la mesa: así la ventana las cuenta y se desplaza por ellas.
+        if (abiertoEste) {
+          envolver(t.summary, width - 7).forEach((l, j) =>
+            filas.push(
+              <Text key={`titulo-${t.key}-${j}`} color="cyan">
+                {`    ${l}`}
+              </Text>,
+            ),
+          )
+        }
       }
     })
     /**

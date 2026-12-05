@@ -223,6 +223,15 @@ export function prioridadCorta(nombre: string | undefined): string {
   return PRIORIDAD[n.toLowerCase()] ?? n.replace(/\s+/gu, '').slice(0, 4)
 }
 
+/**
+ * Hasta dónde se escribe el resumen de un ticket en la mesa (desde la 1.21.0).
+ *
+ * Era 58, y lo que pasaba de ahí no llegaba nunca al panel: el ojo no tenía
+ * nada más que enseñar. 255 es el tope de Jira para un resumen, así que en la
+ * práctica va entero; el panel ya recorta la línea a su ancho.
+ */
+export const TITULO_MAX = 255
+
 /** Un texto en una línea y como mucho `maximo` caracteres, cortado en palabra. */
 export function recortarTexto(texto: string | undefined, maximo: number): string {
   const limpio = String(texto ?? '')
@@ -424,7 +433,7 @@ export function lineaDe(
   const padre = padreDe(issue)
   return (
     `${marca} ${emojiDeTipo(issue)} ${issue.key.padEnd(9)} ${prioridadCorta(f.priority?.name).padEnd(4)} ` +
-    `${recortarTexto(f.summary, 58)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}` +
+    `${recortarTexto(f.summary, TITULO_MAX)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}` +
     `${otros.length ? `  +${otros.join(',')}` : ''}${quien}`
   )
 }

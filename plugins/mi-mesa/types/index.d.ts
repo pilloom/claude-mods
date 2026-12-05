@@ -266,7 +266,7 @@ export type Pulso = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string }
+    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string }
   }
   /**
    * La herramienta que el mod registra en marcha, declarada aquí porque los
@@ -278,5 +278,6 @@ declare module 'claude-code' {
     'mcp__mi-mesa__nota': NotaInput
     'mcp__mi-mesa__mesa': MesaInput
     'mcp__mi-mesa__migrar': MigrarInput
+    'mcp__mi-mesa__siguiente': { clave?: string }
   }
 }

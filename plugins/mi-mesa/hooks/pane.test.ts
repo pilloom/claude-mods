@@ -520,7 +520,7 @@ test('la equis de una nota la quita del fichero y del panel', async ($, on) => {
     requestId: 'mi-mesa',
   })
   // Una equis por nota, cada una con su clave: la del panel es la de su sitio.
-  // Solo las equis: los ▷ de los tickets también son botones (1.13.0).
+  // Solo las equis: los ▶️ de los tickets también son botones (1.13.0).
   expect(await ui.find({ type: 'Button', key: 'quitar-1' })).toBeDefined()
   await ui.press({ key: 'quitar-0' })
   expect(disco.get(NOTAS_FILE)).toEqual('# Notas\n\n- firmar el anexo\n')
@@ -1206,7 +1206,9 @@ test('con nota y dueños largos ninguna fila pasa del ancho y el marcador sigue'
   sinGit(on)
   abre(on)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
-  const ancho = 44
+  // 46 y no 44 desde la 1.21.0: el 👁️ y el ▶️ son emojis de dos columnas
+  // cada uno, y a 44 el dueño se quedaba en «Marí…».
+  const ancho = 46
   const ui = await $.ui.mount({
     plugin: 'mi-mesa',
     surface: 'terminal',
@@ -1294,7 +1296,7 @@ test('la clave abre el ticket en Jira con la URL de /config', { options: { jiraU
   await ui.unmount()
 })
 
-test('sin URL de Jira la clave es texto, pero el ▷ sigue', async ($, on) => {
+test('sin URL de Jira la clave es texto, pero el ▶️ sigue', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
@@ -1306,7 +1308,7 @@ test('sin URL de Jira la clave es texto, pero el ▷ sigue', async ($, on) => {
   await ui.unmount()
 })
 
-test('el ▷ pregunta y envía la frase por defecto como tuya', async ($, on) => {
+test('el ▶️ pregunta y envía la frase por defecto como tuya', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
@@ -1321,7 +1323,7 @@ test('el ▷ pregunta y envía la frase por defecto como tuya', async ($, on) =>
 })
 
 test(
-  'el ▷ usa la frase de /config y le pega lo que escribas',
+  'el ▶️ usa la frase de /config y le pega lo que escribas',
   { options: { fraseArrancar: 'arranca {clave} según docs/FLUJO.md previa revisión del ticket' } },
   async ($, on) => {
     ficheros(on, ROOT, MD)
@@ -1339,7 +1341,7 @@ test(
   },
 )
 
-test('el ▷ no envía nada con Dejarlo', async ($, on) => {
+test('el ▶️ no envía nada con Dejarlo', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
@@ -1352,7 +1354,7 @@ test('el ▷ no envía nada con Dejarlo', async ($, on) => {
   await ui.unmount()
 })
 
-test('el ▷ no envía nada con escape o sin nadie a quien preguntar', async ($, on) => {
+test('el ▶️ no envía nada con escape o sin nadie a quien preguntar', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
@@ -1381,14 +1383,14 @@ function hijosDe(arbol: unknown, clave: string): string[] | undefined {
   return undefined
 }
 
-test('la línea del ticket es una sola fila: marca, clave, resto y ▷ como hermanos', { options: { jiraUrl: 'https://acme.atlassian.net' } }, async ($, on) => {
+test('la línea del ticket es una sola fila: marca, clave, resto, 👁️ y ▶️ como hermanos', { options: { jiraUrl: 'https://acme.atlassian.net' } }, async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   // Un Fragment en medio se dibujaba como columna y partía la línea en tres filas.
-  expect(hijosDe(await ui.drawn(), 'LAN-2669')).toEqual(['Text', 'Button', 'Text', 'Text', 'Button'])
+  expect(hijosDe(await ui.drawn(), 'LAN-2669')).toEqual(['Text', 'Button', 'Text', 'Text', 'Button', 'Text', 'Button'])
   await ui.unmount()
 })
 
@@ -1463,7 +1465,7 @@ test('con la instancia en la mesa la clave abre aunque /config no tenga URL', as
 })
 
 
-test('el panel pinta las subtareas debajo de su historia y el padre ajeno sin ▷', async ($, on) => {
+test('el panel pinta las subtareas debajo de su historia y el padre ajeno sin ▶️', async ($, on) => {
   const md = [
     '> 🤖 **Generado** por `mi-mesa` el 2026-11-30, para **X**.',
     '',
@@ -1486,11 +1488,83 @@ test('el panel pinta las subtareas debajo de su historia y el padre ajeno sin �
   expect(await ui.find({ type: 'Text', text: /^  └ ▶ LAN-11 med  Validar firma/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^  📖 LAN-20 med  Pagos recurrentes → Ana/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^  └ · LAN-21 med  Reintentar cobro/ })).toBeDefined()
-  // Un ▷ por ticket tuyo: el padre de Ana no se arranca desde tu mesa.
-  expect(await ui.findAll({ type: 'Button', text: /^▷$/ })).toHaveLength(3)
+  // Un ▶️ por ticket tuyo: el padre de Ana no se arranca desde tu mesa.
+  expect(await ui.findAll({ type: 'Button', text: /^▶️$/ })).toHaveLength(3)
   await ui.unmount()
 })
 
+
+test('el 👁️ despliega el título entero debajo de la fila y lo vuelve a cerrar (1.21.0)', async ($, on) => {
+  const largo = 'La limpieza de tokens FCM muertos borra en auth y en el almacén de dispositivos sin avisar al cliente'
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-12-05, para **X**.',
+    '',
+    '## pagos (2)',
+    '',
+    '```',
+    `▶  🐞 LAN-30    ALTA ${largo}`,
+    '·  ✅ LAN-31    med  Corto',
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  // Un ojo por ticket, y cerrado: el título no se ve hasta pulsarlo.
+  expect(await ui.findAll({ type: 'Button', text: /^👁️$/ })).toHaveLength(2)
+  expect(await ui.find({ type: 'Text', text: /sin avisar al cliente/ })).toBeUndefined()
+  await ui.press({ key: 'leer-LAN-30' })
+  // Entero, envuelto en varias filas sangradas: juntas dicen el título.
+  const filas = (await ui.findAll({ type: 'Text' })).map(t => String(t.text)).filter(x => x.startsWith('    '))
+  expect(filas.length).toBeGreaterThan(1)
+  expect(filas.map(x => x.trim()).join(' ')).toBe(largo)
+  // Abrir otro cierra el anterior.
+  await ui.press({ key: 'leer-LAN-31' })
+  expect(await ui.find({ type: 'Text', text: /sin avisar al cliente/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '    Corto' })).toBeDefined()
+  // Y pulsar el mismo lo cierra.
+  await ui.press({ key: 'leer-LAN-31' })
+  expect(await ui.find({ type: 'Text', text: '    Corto' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('la herramienta siguiente marca el ticket con 👉 y el ▶️ de ese ticket la quita (1.22.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  contesta(on, 'Arrancar')
+  enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: '👉 ' })).toBeUndefined()
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__siguiente', clave: 'lan-2678' } as never))
+  expect(dicho).toBe('LAN-2678 quedó marcado en el panel como el siguiente.')
+  // Una sola marca, delante de la fila de LAN-2678.
+  expect(await ui.findAll({ type: 'Text', text: '👉 ' })).toHaveLength(1)
+  // Sin URL de Jira la clave es texto: la fila son 5 hijos, y la marcada uno más.
+  expect(hijosDe(await ui.drawn(), 'LAN-2669')).toHaveLength(5)
+  expect(hijosDe(await ui.drawn(), 'LAN-2678')).toHaveLength(6)
+  // Otra propuesta mueve la marca.
+  leido(await $.tool.call({ tool: 'mcp__mi-mesa__siguiente', clave: 'LAN-2669' } as never))
+  expect(hijosDe(await ui.drawn(), 'LAN-2678')).toHaveLength(5)
+  expect(hijosDe(await ui.drawn(), 'LAN-2669')).toHaveLength(6)
+  // Arrancado, deja de ser propuesta.
+  await ui.press({ key: 'arrancar-LAN-2669' })
+  expect(await ui.find({ type: 'Text', text: '👉 ' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('la herramienta siguiente no marca una clave que no está en la mesa', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  const dicho = leido(await $.tool.call({ tool: 'mcp__mi-mesa__siguiente', clave: 'LAN-9999' } as never))
+  expect(dicho).toBe('LAN-9999 no está en la mesa de este repo; no se marcó nada.')
+  expect(await ui.find({ type: 'Text', text: '👉 ' })).toBeUndefined()
+  await ui.unmount()
+})
 
 /** Responde `$HOME` y nada más: ni git ni guiones. */
 function conHome(on: On, casa: string): void {

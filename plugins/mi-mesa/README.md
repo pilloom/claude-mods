@@ -16,12 +16,12 @@ acaba de contestar.
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
 
 firma-digital (4)
-▶ 📖 LAN-2750 ALTA Login con firma digital 2/4                 ▷
-  ├ ▶ LAN-2763 med  Validar la firma del certificado           ▷
-  └ · LAN-2764 med  Guardar el certificado cifrado             ▷
-  📖 LAN-2740 med  Pagos recurrentes 1/3 → Marta
-  └ ▶ LAN-2771 med  Reintentar el cobro fallido                ▷
-▶ 🐞 LAN-2754 ALTA La mesa no afirma dónde están los sin etiq… ▷
+▶ 📖 LAN-2750 ALTA Login con firma digital 2/4             👁️ ▶️
+  ├ ▶ LAN-2763 med  Validar la firma del certificado       👁️ ▶️
+  └ · LAN-2764 med  Guardar el certificado cifrado         👁️ ▶️
+  📖 LAN-2740 med  Pagos recurrentes 1/3 → Marta           👁️
+  └ ▶ LAN-2771 med  Reintentar el cobro fallido            👁️ ▶️
+▶ 🐞 LAN-2754 ALTA La mesa no afirma dónde están los sin… 👁️ ▶️
 ────────────────────────────────────────────────────────────────
   21      18 (Tú)             11         7          3
   ▼       ▼                   ▼          ▼          ▼
@@ -123,7 +123,7 @@ Desde la 1.15.0 **cada subtarea sale debajo de su padre**, sangrada con `├` y
   hereda las etiquetas, así que antes la subtarea sin etiquetar acababa en
   «sin hilo», lejos de su historia.
 - **El padre que no es tuyo** —la historia es de otra persona y tú solo tienes
-  la subtarea— sale **apagado, sin marca de estado y sin `▷`**, solo como
+  la subtarea— sale **apagado, sin marca de estado y sin ▶️**, solo como
   contexto: no cuenta como ticket tuyo. Sin él, la subtarea suelta no diría a
   qué pertenece.
 - La sangría ya dice que es subtarea, así que el `✅` no se repite; otro tipo
@@ -722,7 +722,7 @@ commitear**, así que el mod se cuida de ellos (1.15.0):
   `docs/MI-MESA.md` en git, la `↻` lo dice en vez de meter tu mesa en el diff.
 - **Un Jira que no contesta** corta a los 60 s, como el guion, y deja la mesa
   de antes.
-- **El título de un ticket que va a Claude** con el `▷` va entre comillas: ver
+- **El título de un ticket que va a Claude** con el ▶️ va entre comillas: ver
   [Abrir y arrancar un ticket](#abrir-y-arrancar-un-ticket).
 
 ## El generador del mod
@@ -958,8 +958,10 @@ predeterminado sin pasar por `cmd`. Tampoco `explorer.exe`, que abre pero sale
 con 1, y el panel diría que falló. Si ninguna orden funciona, la dirección se
 copia al portapapeles y el aviso lo dice.
 
-**El `▷` lo arranca.** Está pegado al borde derecho de cada ticket. Va apagado
-y se enciende al pasar por la fila, como la `×` de las notas. Al pulsarlo sale
+**El ▶️ lo arranca.** Está pegado al borde derecho de cada ticket (desde la
+1.21.0 es el emoji; antes, el `▷` de texto, que al lado del ojo se perdía). Un
+emoji lleva sus propios colores, así que no se apaga ni se enciende como la
+`×` de las notas. Al pulsarlo sale
 el mismo diálogo que la `↻`:
 
 ```
@@ -990,8 +992,47 @@ que sirve a cualquier equipo, tenga o no un fichero de flujo. Una frase sin
 `{clave}` lleva la clave al final, porque una orden que no dice qué ticket
 arrancar no arranca ninguno.
 
-La línea del ticket cede tres columnas para el `▷` y se rellena hasta él, así
-que el botón queda siempre en el mismo sitio y ninguna fila pasa de `ancho - 1`.
+**El `👁️` enseña el título entero** (desde la 1.21.0). Va a la izquierda del
+▶️, apagado mientras está cerrado y en negritas mientras está abierto. La línea del ticket se recorta al ancho del panel, y un
+título largo se queda en `La mesa no afirma dónde están los sin etiq…`: al
+pulsar el `👁️`, el título completo sale debajo de la fila, envuelto y en cian,
+y el ojo se queda encendido. Otra pulsación lo cierra; abrir el de otro ticket
+cierra el anterior. Las filas del título son filas de la mesa: la ventana las
+cuenta y se desplaza por ellas. Va también en los padres ajenos, que no se
+arrancan pero sí se leen.
+
+El generador del mod escribe el resumen entero en la mesa (hasta 255
+caracteres, el tope de Jira; antes lo cortaba a 58). Una mesa que escribe el
+guion propio de un repo trae lo que ese guion escriba: si corta, el `👁️` enseña
+el título cortado.
+
+La línea del ticket cede siete columnas para el `👁️ ▶️` (los dos son emojis y ocupan dos cada uno) y se rellena hasta
+ellos, así que los botones quedan siempre en el mismo sitio y ninguna fila pasa
+de `ancho - 1`.
+
+## El ticket que sigue
+
+Cuando Claude acaba una tarea y propone qué ticket seguir, lo marca en el panel
+con la herramienta **`siguiente`** (`mcp__mi-mesa__siguiente`, desde la
+1.22.0). La fila sale con un 👉 delante y la ventana de la mesa se desplaza
+hasta ella:
+
+```
+👉 · ✅ REN-143 med  Si a una ficha de puerta le falta…  👁️ ▶️
+```
+
+- **Solo marca:** no arranca el ticket ni toca Jira. Para arrancarlo, su ▶️.
+- **Solo tickets de tu mesa:** una clave que no está, o un padre ajeno, no se
+  marca, y la herramienta se lo dice a Claude para que no lo dé por hecho.
+- **Una marca a la vez:** la propuesta nueva quita la anterior, y pulsar el ▶️
+  del ticket marcado la quita también: arrancado, ya no es una propuesta.
+- **Dura lo que la sesión:** no se guarda en disco, y al reiniciar Claude Code
+  no hay marca.
+
+Que la use depende de Claude: la descripción de la herramienta le pide hacerlo
+cada vez que sugiera el siguiente ticket, pero alguna vez puede proponer uno sin
+marcarlo. El 👉 le quita tres columnas a su propia línea, no a las demás, así que
+los botones no se mueven.
 
 ## El post-it
 
@@ -1181,7 +1222,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 206 tests
+claude plugin test .                # 210 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

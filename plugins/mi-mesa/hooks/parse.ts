@@ -1132,7 +1132,7 @@ export function antesDeLaClave(t: Ticket): string {
 export const FRASE_ARRANQUE = 'arranca {clave}'
 
 /**
- * La frase que el `▷` de un ticket le envía a Claude, con lo que se haya
+ * La frase que el ▶️ de un ticket le envía a Claude, con lo que se haya
  * escrito en el diálogo pegado al final.
  *
  * `{clave}` y `{titulo}` se sustituyen todas las veces que salgan. Una
