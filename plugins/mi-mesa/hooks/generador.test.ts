@@ -41,6 +41,13 @@ test('la semana abre el martes y el tramo lo dice como la mesa', () => {
   expect(inicioDeLaSemana(new Date(2026, 10, 16, 9))).toBe('2026-11-10')
 })
 
+test('el resumen va entero a la mesa, no cortado a 58 (1.21.0)', () => {
+  const t = i('A-1')
+  t.fields.summary = 'Un resumen bastante más largo que cincuenta y ocho caracteres, que antes se cortaba con puntos'
+  expect(lineaDe(t, 'pagos', 'yo', [])).toContain(t.fields.summary)
+  expect(lineaDe(t, 'pagos', 'yo', [])).not.toContain('…')
+})
+
 test('cada ticket sale una vez, en su hilo más grande, y lo de sin etiqueta va aparte', () => {
   const g = agrupar([i('A-1', ['pagos', 'backend']), i('A-2', ['pagos', 'login']), i('A-3', ['login']), i('A-4', ['pagos']), i('A-5')], CFG.noHilos)
   const por = Object.fromEntries(g.map(x => [x.hilo, x.issues.map(y => y.key)]))

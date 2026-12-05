@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.22.0] — 2026-12-05
+
+- **Claude marca el ticket que propone seguir.** Herramienta nueva,
+  `siguiente`: con la clave de un ticket de tu mesa, su fila sale con un 👉
+  delante y la ventana se desplaza hasta ella. Solo marca —no arranca ni toca
+  Jira—, una sola a la vez, y se quita al pulsar el ▶️ de ese ticket. Una clave
+  que no está en la mesa no se marca, y la herramienta lo dice. Dura lo que la
+  sesión.
+
+## [1.21.0] — 2026-12-05
+
+- **El `👁️` de cada ticket enseña su título entero.** Va junto al ▶️, en el
+  borde derecho. Al pulsarlo, el título sale debajo de la fila, envuelto al
+  ancho del panel y en cian; otra pulsación lo cierra, y abrir otro cierra el
+  anterior. Va también en los padres ajenos, que no se arrancan pero se leen.
+  Es el emoji con su selector `FE0F`, que ocupa dos columnas en cualquier
+  terminal.
+- **El botón de arrancar es el emoji ▶️**, también con `FE0F`, en lugar del
+  `▷`: al lado del ojo, el glifo de texto se perdía. La línea del ticket cede
+  siete columnas en lugar de tres.
+- **El generador escribe el resumen entero** en la mesa, hasta los 255 de
+  Jira: antes lo cortaba a 58 y lo demás no llegaba al panel. Hace falta
+  regenerar la mesa (`↻`) para verlo. Las mesas que escribe el guion propio
+  de un repo traen lo que ese guion escriba.
+
 ## [1.20.1] — 2026-12-03
 
 - **Las subtareas salen aunque el buscador no vea su Team.** En algunos sitios
