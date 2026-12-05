@@ -1032,7 +1032,9 @@ hasta ella:
 Que la use depende de Claude: la descripción de la herramienta le pide hacerlo
 cada vez que sugiera el siguiente ticket, pero alguna vez puede proponer uno sin
 marcarlo. El 👉 le quita tres columnas a su propia línea, no a las demás, así que
-los botones no se mueven.
+los botones no se mueven. En una subtarea no quita ninguna: va en los dos
+espacios de su sangría, y su `├` sigue en la columna del de sus hermanas
+(1.22.1).
 
 ## El post-it
 
@@ -1222,7 +1224,7 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 210 tests
+claude plugin test .                # 211 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

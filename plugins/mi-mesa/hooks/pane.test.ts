@@ -1554,6 +1554,36 @@ test('la herramienta siguiente marca el ticket con 👉 y el ▶️ de ese ticke
   await ui.unmount()
 })
 
+test('el 👉 de una subtarea va en su sangría y no descuadra el árbol (1.22.1)', async ($, on) => {
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-11-30, para **X**.',
+    '',
+    '## pagos (3)',
+    '',
+    '```',
+    '▶  📖 LAN-10    ALTA Login con firma  [0/2]',
+    '·  ✅ LAN-11    med  Validar firma  ↑LAN-10',
+    '·  ✅ LAN-12    med  Rotar claves  ↑LAN-10',
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  leido(await $.tool.call({ tool: 'mcp__mi-mesa__siguiente', clave: 'LAN-11' } as never))
+  // El dedo ocupa los dos espacios de la sangría: el `├` sigue en la columna
+  // del `└` de su hermana.
+  expect(await ui.findAll({ type: 'Text', text: /^👉$/ })).toHaveLength(1)
+  expect(await ui.find({ type: 'Text', text: /^├ · LAN-11 med  Validar firma/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  └ · LAN-12 med  Rotar claves/ })).toBeDefined()
+  // Un ticket de primer nivel no tiene sangría: ahí el 👉 va delante, con su espacio.
+  leido(await $.tool.call({ tool: 'mcp__mi-mesa__siguiente', clave: 'LAN-10' } as never))
+  expect(await ui.find({ type: 'Text', text: /^👉$/ })).toBeUndefined()
+  expect(await ui.findAll({ type: 'Text', text: '👉 ' })).toHaveLength(1)
+  expect(await ui.find({ type: 'Text', text: /^  ├ · LAN-11 med  Validar firma/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('la herramienta siguiente no marca una clave que no está en la mesa', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)

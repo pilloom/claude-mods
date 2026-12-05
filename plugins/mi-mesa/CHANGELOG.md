@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.22.1] — 2026-12-05
+
+- **El 👉 ya no descuadra el árbol.** En una subtarea se ponía delante de la
+  línea y empujaba su `├` tres columnas a la derecha del de sus hermanas.
+  Ahora ocupa los dos espacios de su sangría, así que la rama sigue en su
+  columna. En un ticket de primer nivel, que no tiene sangría, sigue yendo
+  delante.
+
 ## [1.22.0] — 2026-12-05
 
 - **Claude marca el ticket que propone seguir.** Herramienta nueva,
