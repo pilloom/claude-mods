@@ -1,6 +1,6 @@
 {
   "name": "mi-mesa",
-  "version": "1.22.0",
+  "version": "1.22.1",
   "description": "Panel con tu mesa de trabajo (docs/MI-MESA.md) agrupada por hilo, con las subtareas debajo de su historia —cada clave abre su ticket en Jira y un ▷ lo arranca con tu frase—, el marcador de la semana —lo que se abre contra lo que se cierra—, la carrera del Team al pie —sin nombres salvo que lo enciendas—, un modo supervisión por repo con todo lo abierto del Team, y un botón para regenerarla —con el generador del propio mod contra tu Jira, configurado una vez por repo en .mi-mesa.json, o con el guion del repo, que Claude migra al generador si se lo pides—, el post-it de NOTAS.md —que se escribe pidiéndolo o con /nota— y los últimos mensajes que le pasaste a Claude Code, más un sonido al acabar el turno",
   "types": "./types/index.d.ts",
   "author": {

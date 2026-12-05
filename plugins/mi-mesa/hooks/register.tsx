@@ -1668,12 +1668,21 @@ export const register: Register = (on, options) => {
         // dos cada uno, y los dos espacios que los separan.
         // El propuesto lleva 👉 delante: tres columnas que salen de su propia
         // línea, no de las demás, para que los botones sigan en su sitio.
+        // Una subtarea no las cede: su sangría son dos espacios, lo que mide
+        // el 👉, y el dedo va en su lugar. Empujarla descuadraba el árbol: su
+        // `├` caía tres columnas a la derecha del de sus hermanas (1.22.1).
         const siguiente = propuesto === t.key && !t.contexto
-        const { antes, clave, despues } = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente ? 3 : 0)))
+        const enSangria = siguiente && t.rama !== undefined
+        const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0)))
+        if (enSangria) {
+          if (trozos.antes.startsWith('  ')) trozos.antes = trozos.antes.slice(2)
+          else if (!trozos.antes && trozos.despues.startsWith('  ')) trozos.despues = trozos.despues.slice(2)
+        }
+        const { antes, clave, despues } = trozos
         const abiertoEste = leyendo === t.key
         filas.push(
           <Box key={`${t.contexto ? 'contexto-' : ''}${t.key}`} flexDirection="row" flexShrink={0}>
-            {siguiente ? <Text key="siguiente">👉 </Text> : null}
+            {siguiente ? <Text key="siguiente">{enSangria ? '👉' : '👉 '}</Text> : null}
             {/* Un arreglo y no un Fragment: el motor dibuja el Fragment como una
                 Box en columna, y la línea se partía en tres filas. */}
             {url && clave
