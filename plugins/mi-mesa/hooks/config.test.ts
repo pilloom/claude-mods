@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { combinarJira, conSupervision, leerConfigLocal, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian, urlDeJira } from './config'
+import { combinarJira, conSiguiente, conSupervision, leerConfigLocal, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian, urlDeJira } from './config'
 
 const VACIO = opcionesDe({})
 
@@ -184,4 +184,17 @@ test('dos cuentas de Atlassian: el fichero del repo manda sobre el token de /con
   })
   // Sin fichero nombrado, /config como siempre, aunque llegue uno.
   expect(combinarJira(p, { proyectos: ['LAN'] }, { url: 'https://zariamed.atlassian.net', token: 'de-zariamed' })).toMatchObject({ token: 'de-otra' })
+})
+
+test('el .mi-mesa.local.json guarda el ticket que sigue sin tocar lo demás (1.24.0)', () => {
+  expect(leerConfigLocal('{"siguiente":"LAN-3243"}')).toEqual({ siguiente: 'LAN-3243' })
+  expect(leerConfigLocal('{"supervision":true,"siguiente":"MY_P-2"}')).toEqual({ supervision: true, siguiente: 'MY_P-2' })
+  // Una marca rara se ignora: no rompe la configuración de Jira.
+  expect(leerConfigLocal('{"siguiente":"; rm -rf"}')).toEqual({})
+  expect(leerConfigLocal('{"siguiente":42,"supervision":false}')).toEqual({ supervision: false })
+  expect(JSON.parse(conSiguiente('{"supervision":true}', 'LAN-1'))).toEqual({ supervision: true, siguiente: 'LAN-1' })
+  expect(JSON.parse(conSiguiente('{"supervision":true,"siguiente":"LAN-1"}', undefined))).toEqual({ supervision: true })
+  expect(JSON.parse(conSiguiente(undefined, 'LAN-1'))).toEqual({ siguiente: 'LAN-1' })
+  // Y la supervisión tampoco se lleva la marca.
+  expect(JSON.parse(conSupervision('{"siguiente":"LAN-1"}', true))).toEqual({ siguiente: 'LAN-1', supervision: true })
 })

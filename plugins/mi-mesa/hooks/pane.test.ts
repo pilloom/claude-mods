@@ -1614,6 +1614,49 @@ test('el 👉 de una subtarea va en su sangría y no descuadra el árbol (1.22.1
   await ui.unmount()
 })
 
+test('la marca del siguiente se guarda en .mi-mesa.local.json y el ▶️ la borra (1.24.0)', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.local.json`, '{\n  "supervision": true\n}\n')
+  sinGit(on)
+  abre(on)
+  contesta(on, 'Arrancar')
+  enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  leido(await $.tool.call({ tool: 'mcp__mi-mesa__siguiente', clave: 'LAN-2669' } as never))
+  // Junto a lo que ya hubiera: la supervisión no se pierde.
+  expect(JSON.parse(disco.get(`${ROOT}/.mi-mesa.local.json`) ?? '{}')).toEqual({ supervision: true, siguiente: 'LAN-2669' })
+  expect(disco.get(`${ROOT}/.git/info/exclude`)).toContain('/.mi-mesa.local.json')
+  await ui.press({ key: 'arrancar-LAN-2669' })
+  expect(JSON.parse(disco.get(`${ROOT}/.mi-mesa.local.json`) ?? '{}')).toEqual({ supervision: true })
+  await ui.unmount()
+})
+
+test('tras limpiar el contexto, la marca guardada vuelve si el ticket sigue en la mesa (1.24.0)', async ($, on) => {
+  // Una sesión nueva con el atom vacío: lo que queda es el disco.
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.local.json`, '{ "siguiente": "LAN-2678" }')
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.findAll({ type: 'Text', text: '👉 ' })).toHaveLength(1)
+  expect(hijosDe(await ui.drawn(), 'LAN-2678')).toHaveLength(6)
+  await ui.unmount()
+})
+
+test('una marca guardada de un ticket que ya no está en la mesa no se pinta y se borra (1.24.0)', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(`${ROOT}/.mi-mesa.local.json`, '{ "siguiente": "LAN-9999", "supervision": false }')
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: '👉 ' })).toBeUndefined()
+  expect(JSON.parse(disco.get(`${ROOT}/.mi-mesa.local.json`) ?? '{}')).toEqual({ supervision: false })
+  await ui.unmount()
+})
+
 test('la herramienta siguiente no marca una clave que no está en la mesa', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
