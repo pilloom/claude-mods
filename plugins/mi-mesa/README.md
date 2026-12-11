@@ -31,7 +31,7 @@ firma-digital (4)
 ▾ Últimos mensajes (4)
 12:31 una linea normal y el titulo de otro color
 12:11 quiero agregar algo al mod, has de cuenta que se divide…
- Sí   No                                                  Clear
+ Sí   No                                           Clear  Exit
 ```
 
 ## Instalar
@@ -1057,14 +1057,16 @@ los botones no se mueven. En una subtarea no quita ninguna: va en los dos
 espacios de su sangría, y su `├` sigue en la columna del de sus hermanas
 (1.22.1).
 
-## Sí, No y Clear
+## Sí, No, Clear y Exit
 
-Al pie del panel, en su franja gris y siempre a la vista (desde la 1.26.0), tres botones para no
+Al pie del panel, en su franja gris y siempre a la vista (desde la 1.26.0), cuatro botones para no
 escribir. Actúan al momento, sin confirmación:
 
 - **`Sí`** y **`No`** envían `sí` o `no` como mensaje tuyo.
 - **`Clear`** corre `/clear`. Va en el otro extremo para que un clic desviado no
   vacíe la conversación; si pasa, `/resume` la recupera.
+- **`Exit`** (desde la 1.27.0) corre `/exit` y cierra Claude Code. Para volver a
+  la conversación, `claude --resume`.
 
 Lo que tuvieras a medias en el prompt se queda. Solo se dejan pulsar **con
 Claude parado**: mientras trabaja —también un agente en segundo plano— salen

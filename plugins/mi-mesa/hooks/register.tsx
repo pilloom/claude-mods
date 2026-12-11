@@ -159,7 +159,7 @@ const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
  * del color del fondo del tema, y en uno claro el `Clear` salía blanco sobre
  * amarillo, que no se lee.
  */
-const PIE = { franja: '#3A3A3A', apagado: '#A0A0A0', si: '#2F7D3B', no: '#C62F35', clear: '#F5D90A' } as const
+const PIE = { franja: '#3A3A3A', apagado: '#A0A0A0', si: '#2F7D3B', no: '#C62F35', clear: '#F5D90A', exit: '#E0E0E0' } as const
 
 /**
  * Hace lo de un botón del pie, solo si la sesión está parada de verdad.
@@ -2445,6 +2445,8 @@ export const register: Register = (on, options) => {
           {boton('responder-no', 'No', '#FFFFFF', PIE.no, responder('no'))}
           <Box key="hueco-pie" flexGrow={1} />
           {boton('limpiar-contexto', 'Clear', '#000000', PIE.clear, () => $.command.run({ command: 'clear' }))}
+          <Text> </Text>
+          {boton('salir', 'Exit', '#000000', PIE.exit, () => $.command.run({ command: 'exit' }))}
           <Text> </Text>
         </Box>
       </Box>
