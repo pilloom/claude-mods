@@ -1202,8 +1202,8 @@ desinstalar nada.
 
 El post-it se queda las filas que necesite —las que ocupen las notas ya
 envueltas al ancho menos la equis, más la del rótulo, y como mucho media altura
-del cuerpo—, los botones del pie dos —la suya y una en blanco
-encima, que se quita por debajo de 20 filas—, y lo que
+del cuerpo—, los botones del pie tres —la suya y una de
+franja encima y otra debajo, que se quitan por debajo de 20 filas—, y lo que
 sobra se reparte **tres cuartos para la mesa y uno para los mensajes**.
 Pulsar el rótulo `▾ Últimos mensajes` los pliega (desde la 1.25.0): quedan la
 raya y el rótulo, y la mesa se lleva las demás filas. Otra pulsación los

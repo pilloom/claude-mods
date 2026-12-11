@@ -1787,11 +1787,11 @@ export const register: Register = (on, options) => {
     }
     const restan = post.lines.length - pintadas.length
     const altoNotas = alto > 0 ? Math.min(alto, techo) + 1 : 0
-    // El pie lleva una fila en blanco encima, salvo en un panel bajo, donde la
-    // necesita más la mesa. La de debajo ya la deja el motor al fondo del panel.
+    // Los botones llevan una fila de su franja encima y otra debajo, salvo en
+    // un panel bajo, donde esas dos las necesita más la mesa.
     const aire = rows === 0 || rows >= 20 ? 1 : 0
     // Lo que queda para la mesa y los mensajes, ya sin el post-it ni el pie.
-    const libres = Math.max(0, rows - altoNotas - 1 - aire)
+    const libres = Math.max(0, rows - altoNotas - 1 - 2 * aire)
     const parte = rows >= 12 && libres >= 10
     // Plegados se quedan en la raya y el rótulo, y lo demás es para la mesa.
     const abajo = parte ? (plegados ? 2 : Math.max(4, libres - Math.ceil((libres * 3) / 4))) : 0
@@ -2438,7 +2438,7 @@ export const register: Register = (on, options) => {
             otro extremo: va sin confirmación, y un clic desviado desde el «Sí»
             no puede vaciar la conversación. La franja es gris y no cian: con
             los mensajes plegados se fundiría con la barra de encima. */}
-        <Box key="pie" flexDirection="row" width={width} height={1} marginTop={aire} overflow="hidden" flexShrink={0} backgroundColor={PIE.franja}>
+        <Box key="pie" flexDirection="row" width={width} height={1 + 2 * aire} paddingTop={aire} paddingBottom={aire} overflow="hidden" flexShrink={0} backgroundColor={PIE.franja}>
           <Text> </Text>
           {boton('responder-si', 'Sí', '#FFFFFF', PIE.si, responder('sí'))}
           <Text> </Text>
