@@ -1128,7 +1128,7 @@ test('el marcador le cuesta a la mesa una fila, y la cuenta lo dice', { options:
       plugin: 'mi-mesa',
       surface: 'terminal',
       component: 'Pane',
-      // 16 filas de cuerpo: la mesa se queda 12 y no caben sus 17 líneas.
+      // 16 filas de cuerpo, una para el pie: la mesa se queda 12 y no caben sus 17 líneas.
       props: { bodyColumns: 80, scroll: { offset: 0, bodyRows: 16 } } as never,
       requestId: 'mi-mesa',
     })
@@ -1138,9 +1138,9 @@ test('el marcador le cuesta a la mesa una fila, y la cuenta lo dice', { options:
     return /(\d+-\d+\/\d+)/.exec(texto)?.[1] ?? ''
   }
   // Sin pulso, la pista «pulsa la ↻» se queda una fila.
-  expect(await ventana()).toBe('1-8/17')
+  expect(await ventana()).toBe('1-7/17')
   pon(disco, `${ROOT}/docs/MI-MESA.md`, `${base}\n## Pulso\n\n\`\`\`\nabren: 62\ncierran: 57\n\`\`\`\n`)
-  expect(await ventana()).toBe('1-8/17')
+  expect(await ventana()).toBe('1-7/17')
 })
 
 /**
@@ -2091,8 +2091,8 @@ test('el rótulo de los mensajes los pliega, la mesa gana las filas y se recuerd
   await ui.redraw(montado(24).props)
   expect(await ui.find({ type: 'Text', text: /^ ▸ Últimos mensajes \(2\) +$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /abre el ticket y diles/ })).toBeUndefined()
-  // De 24 filas los mensajes tenían 6 y se quedan 2: cuatro más para la mesa.
-  expect((await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length).toBe(antes + 4)
+  // De 23 filas, sin la del pie, los mensajes tenían 5 y se quedan 2.
+  expect((await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length).toBe(antes + 3)
   expect(guardado.get('mensajesPlegados')).toBe(true)
   await ui.press({ key: 'plegar-mensajes' })
   await ui.redraw(montado(24).props)
@@ -2172,5 +2172,70 @@ test('la casilla va antes que las flechas: filtrar las quita y no puede llevarse
   const arbol = JSON.stringify(await ui.drawn())
   expect(arbol.indexOf('buscar-0')).toBeGreaterThan(-1)
   expect(arbol.indexOf('"subir"')).toBeGreaterThan(arbol.indexOf('buscar-0'))
+  await ui.unmount()
+})
+
+/** Lo que la sesión dice que hace, que el test cambia por el camino. */
+function sesion(on: On): { status: 'busy' | 'waiting' | 'idle' } {
+  const s: { status: 'busy' | 'waiting' | 'idle' } = { status: 'idle' }
+  on('session.info', async () => ({ value: { state: { status: s.status } } }) as never)
+  on('session.state', async (_, e) => ({ status: e.status }))
+  on('ui.toast', async () => ({ value: undefined }) as never)
+  return s
+}
+
+test('Sí y No se envían al momento como tuyos, y Clear corre /clear (1.26.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  sesion(on)
+  const lista = enviados(on)
+  const ordenes: string[] = []
+  on('command.run', { command: 'clear' }, async (_, e) => {
+    ordenes.push(e.command)
+    return { text: '' }
+  })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    lista.length = 0
+    ordenes.length = 0
+    const ui = await $.ui.mount({ ...montado(40), surface })
+    await ui.press({ key: 'responder-si' })
+    await ui.press({ key: 'responder-no' })
+    expect(lista).toEqual([
+      { text: 'sí', asUser: true },
+      { text: 'no', asUser: true },
+    ])
+    await ui.press({ key: 'limpiar-contexto' })
+    expect(ordenes).toEqual(['clear'])
+    await ui.unmount()
+  }
+})
+
+test('con Claude trabajando o esperando, los botones del pie no se dejan pulsar (1.26.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  const s = sesion(on)
+  const lista = enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  for (const status of ['busy', 'waiting'] as const) {
+    s.status = status
+    await $.session.state((status === 'waiting' ? { status, waitingFor: 'permission prompt' } : { status }) as never)
+    await ui.redraw(montado(40).props)
+    for (const key of ['responder-si', 'responder-no', 'limpiar-contexto']) {
+      expect(await ui.find({ type: 'Button', key })).toBeUndefined()
+    }
+    expect(await ui.find({ type: 'Text', text: ' Sí ' })).toBeDefined()
+  }
+  s.status = 'idle'
+  await $.session.state({ status: 'idle' } as never)
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Button', key: 'responder-si' })).toBeDefined()
+  // Dibujado parado, pero el motor ya trabaja: no se encola nada.
+  s.status = 'busy'
+  await ui.press({ key: 'responder-si' })
+  expect(lista).toEqual([])
   await ui.unmount()
 })
