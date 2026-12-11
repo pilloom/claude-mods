@@ -147,6 +147,33 @@ const PLEGADOS = 'mensajesPlegados'
 const casilla = atom({ plugin: 'mi-mesa', key: 'casilla' } as const, { vez: 0, texto: '' })
 /** Lo escrito en la casilla de buscar; vacío, la mesa entera. */
 const filtro = atom({ plugin: 'mi-mesa', key: 'filtro' } as const, '')
+/**
+ * Qué hace la sesión (1.26.0), que es lo que enciende y apaga los botones del
+ * pie: con Claude trabajando, un «Sí» se quedaría en cola y acabaría
+ * contestando a una pregunta que nadie había leído todavía.
+ */
+const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
+
+/**
+ * Hace lo de un botón del pie, solo si la sesión está parada de verdad.
+ *
+ * Se le pregunta al motor en la pulsación y no se fía de lo dibujado, que
+ * puede ir un paso por detrás. Los botones se apagan ya, sin esperar al
+ * evento: un doble clic no manda dos respuestas.
+ */
+async function alPie($: EngineInterface, hacer: () => Promise<unknown>): Promise<void> {
+  if ((await read($, estado)) !== 'idle') return
+  await update($, estado, () => 'busy')
+  try {
+    if (((await $.session.info()).state?.status ?? 'idle') === 'idle') await hacer()
+    else $.ui.toast('Claude está ocupado: no se envió nada')
+  } catch {
+    $.ui.toast('No se pudo enviar')
+  } finally {
+    const ahora = await $.session.info().catch(() => undefined)
+    await update($, estado, () => ahora?.state?.status ?? 'idle')
+  }
+}
 
 /** Si los mensajes van plegados: lo pulsado aquí o, si nada, lo guardado. */
 async function estanPlegados($: EngineInterface): Promise<boolean> {
@@ -1679,11 +1706,17 @@ export const register: Register = (on, options) => {
     return {}
   })
 
+  on('session.state', async ($, e, next) => {
+    await update($, estado, () => e.status).catch(() => {})
+    return next(e)
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const entera = await read($, mesa)
     const busca = await read($, filtro)
     const campo = await read($, casilla)
+    const parado = (await read($, estado)) === 'idle'
     const plegados = await estanPlegados($)
     // Con una búsqueda, la mesa que se dibuja es solo lo que casa; las cifras
     // del pulso y los avisos son de la mesa entera y no cambian.
@@ -1747,8 +1780,9 @@ export const register: Register = (on, options) => {
     }
     const restan = post.lines.length - pintadas.length
     const altoNotas = alto > 0 ? Math.min(alto, techo) + 1 : 0
-    // Lo que queda para la mesa y los mensajes, ya sin el post-it.
-    const libres = Math.max(0, rows - altoNotas)
+    // Lo que queda para la mesa y los mensajes, ya sin el post-it ni la fila
+    // de los botones del pie.
+    const libres = Math.max(0, rows - altoNotas - 1)
     const parte = rows >= 12 && libres >= 10
     // Plegados se quedan en la raya y el rótulo, y lo demás es para la mesa.
     const abajo = parte ? (plegados ? 2 : Math.max(4, libres - Math.ceil((libres * 3) / 4))) : 0
@@ -2047,6 +2081,30 @@ export const register: Register = (on, options) => {
       // dibuja no espera a un botón.
       void update($, vista, v => Math.min(tope, Math.max(0, Math.min(v, tope) + n))).catch(() => {})
     }
+
+    /**
+     * Un botón del pie. Apagado es un texto del mismo ancho y no un botón: un
+     * control que se deja pulsar y no hace nada se pulsa tres veces.
+     */
+    const boton = (clave: string, rotulo: string, color: 'green' | 'red' | 'yellow', hacer: () => Promise<unknown>) =>
+      parado ? (
+        <Button
+          key={clave}
+          plain
+          label={rotulo}
+          hover={{ scope: `pie-${clave}`, bold: true }}
+          onPress={() => {
+            void alPie($, hacer).catch(() => {})
+          }}
+        >
+          <Text inverse color={color}>{` ${rotulo} `}</Text>
+        </Button>
+      ) : (
+        <Text key={`${clave}-apagado`} dimColor>{` ${rotulo} `}</Text>
+      )
+    // `consent`: la respuesta es de quien pulsa, y el turno cuenta como suyo.
+    const responder = (text: string) => () =>
+      $.prompt.submit({ text, asUser: true, consent: `Pulsó «${text}» en el panel Mi mesa` })
 
     return (
       <Box flexDirection="column">
@@ -2366,6 +2424,16 @@ export const register: Register = (on, options) => {
               {`${hora(p.at)} ${cut(p.text, Math.max(10, width - 6))}`}
             </Text>
           ))}
+        </Box>
+        {/* El pie (1.26.0): contestar y limpiar sin escribir. El Clear, en el
+            otro extremo: va sin confirmación, y un clic desviado desde el «Sí»
+            no puede vaciar la conversación. */}
+        <Box key="pie" flexDirection="row" width={width} height={1} overflow="hidden" flexShrink={0}>
+          {boton('responder-si', 'Sí', 'green', responder('sí'))}
+          <Text> </Text>
+          {boton('responder-no', 'No', 'red', responder('no'))}
+          <Box key="hueco-pie" flexGrow={1} />
+          {boton('limpiar-contexto', 'Clear', 'yellow', () => $.command.run({ command: 'clear' }))}
         </Box>
       </Box>
     )

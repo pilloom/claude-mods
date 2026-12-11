@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.26.0] — 2026-12-11
+
+- **Botones `Sí`, `No` y `Clear` al pie del panel.** Los dos primeros envían
+  `sí` o `no` como si lo escribieras; el tercero corre `/clear`, sin
+  confirmación y en el otro extremo. Solo se dejan pulsar con Claude parado: a
+  mitad de un turno, la respuesta se quedaría en cola y contestaría a una
+  pregunta que aún no habías leído. No contestan a los diálogos de permisos.
+
 ## [1.25.0] — 2026-12-11
 
 - **Los últimos mensajes se pliegan.** El rótulo `▾ Últimos mensajes` es un

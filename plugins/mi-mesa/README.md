@@ -31,6 +31,7 @@ firma-digital (4)
 ▾ Últimos mensajes (4)
 12:31 una linea normal y el titulo de otro color
 12:11 quiero agregar algo al mod, has de cuenta que se divide…
+ Sí   No                                                  Clear
 ```
 
 ## Instalar
@@ -1056,6 +1057,24 @@ los botones no se mueven. En una subtarea no quita ninguna: va en los dos
 espacios de su sangría, y su `├` sigue en la columna del de sus hermanas
 (1.22.1).
 
+## Sí, No y Clear
+
+Al pie del panel, siempre a la vista (desde la 1.26.0), tres botones para no
+escribir. Actúan al momento, sin confirmación:
+
+- **`Sí`** y **`No`** envían `sí` o `no` como mensaje tuyo.
+- **`Clear`** corre `/clear`. Va en el otro extremo para que un clic desviado no
+  vacíe la conversación; si pasa, `/resume` la recupera.
+
+Lo que tuvieras a medias en el prompt se queda. Solo se dejan pulsar **con
+Claude parado**: mientras trabaja —también un agente en segundo plano— salen
+apagados, porque un «sí» enviado a mitad de un turno se queda en cola y puede
+acabar contestando a una pregunta que no habías leído.
+
+**No contestan a los diálogos** de permisos ni a las preguntas con opciones:
+esos se responden donde salen, y mientras hay uno abierto los botones están
+apagados.
+
 ## El post-it
 
 **Las notas** salen de un `NOTAS.md` en la **raíz** del repositorio, no en
@@ -1183,7 +1202,7 @@ desinstalar nada.
 
 El post-it se queda las filas que necesite —las que ocupen las notas ya
 envueltas al ancho menos la equis, más la del rótulo, y como mucho media altura
-del cuerpo— y lo que
+del cuerpo—, los botones del pie una, y lo que
 sobra se reparte **tres cuartos para la mesa y uno para los mensajes**.
 Pulsar el rótulo `▾ Últimos mensajes` los pliega (desde la 1.25.0): quedan la
 raya y el rótulo, y la mesa se lleva las demás filas. Otra pulsación los
@@ -1280,7 +1299,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 226 tests
+claude plugin test .                # 228 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
