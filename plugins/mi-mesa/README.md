@@ -1239,8 +1239,9 @@ lo usa y no un hex clavado en el código: así contrasta con el gris del fondo d
 panel en tema claro y en oscuro, mientras un hex fijo se apagaría en uno de los
 dos. `yellow` a secas salía deslavado sobre ese gris.
 
-El título de la mesa va con `inverse` sobre `cyan`; la línea y el rótulo de
-abajo van en **negro**, que es lo que contrasta en un tema claro. **En un tema oscuro
+El título de la mesa y el rótulo de los últimos mensajes (este, desde la 1.25.0)
+van con `inverse` sobre `cyan`, de ancho completo; la línea de
+abajo va en **negro**, que es lo que contrasta en un tema claro. **En un tema oscuro
 las dos se verían apagadas**: están en un solo sitio cada una, al final de
 `hooks/register.tsx`, y se cambian por el color del tema que prefieras.
 

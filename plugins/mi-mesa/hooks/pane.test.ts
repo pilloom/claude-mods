@@ -176,7 +176,7 @@ test('el cuarto de abajo pinta los últimos mensajes, sin las barras', async ($,
     props: { scroll: { offset: 0, bodyRows: 40 } } as never,
     requestId: 'mi-mesa',
   })
-  expect(await ui.find({ type: 'Text', text: '▾ Últimos mensajes (2)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ ▾ Últimos mensajes \(2\) +$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /abre el ticket y diles a ellos/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /ya hice el merge del 23/ })).toBeDefined()
   // `/clear` es una orden al host, no un mensaje: no entra.
@@ -197,7 +197,7 @@ test('sin historial legible el cuarto de abajo lo dice en vez de desaparecer', a
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   // Sin props de Pane tampoco: el panel no parte y las dos secciones van seguidas.
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
-  expect(await ui.find({ type: 'Text', text: '▾ Últimos mensajes (0)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ ▾ Últimos mensajes \(0\) +$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'Nada todavía en este repo.' })).toBeDefined()
   await ui.unmount()
 })
@@ -2089,7 +2089,7 @@ test('el rótulo de los mensajes los pliega, la mesa gana las filas y se recuerd
   const antes = (await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length
   await ui.press({ key: 'plegar-mensajes' })
   await ui.redraw(montado(24).props)
-  expect(await ui.find({ type: 'Text', text: '▸ Últimos mensajes (2)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ ▸ Últimos mensajes \(2\) +$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /abre el ticket y diles/ })).toBeUndefined()
   // De 24 filas los mensajes tenían 6 y se quedan 2: cuatro más para la mesa.
   expect((await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length).toBe(antes + 4)
@@ -2108,7 +2108,7 @@ test('una sesión nueva abre con los mensajes plegados si así se dejaron (1.25.
   on('store.get', async (_, e) => ({ value: e.key === 'mensajesPlegados' ? true : undefined }) as never)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount(montado(40))
-  expect(await ui.find({ type: 'Text', text: '▸ Últimos mensajes (0)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ ▸ Últimos mensajes \(0\) +$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Nada todavía/ })).toBeUndefined()
   await ui.unmount()
 })

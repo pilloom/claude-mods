@@ -2335,22 +2335,25 @@ export const register: Register = (on, options) => {
         </Box>
         <Box flexDirection="column" height={abajo || undefined} overflow="hidden" flexShrink={0}>
           {/* Una raya fina, no una fila con el fondo pintado: esa salía gruesa.
-              Negra como el rótulo, que es lo que contrasta en este tema; en uno
-              oscuro las dos se verían apagadas y habría que subirlas de color. */}
+              Negra, que es lo que contrasta en este tema; en uno oscuro se vería
+              apagada y habría que subirla de color. */}
           <Text color="black">{'─'.repeat(width)}</Text>
           {/* El rótulo entero es el botón que los pliega (1.25.0): un glifo
-              suelto sería un blanco de un carácter. */}
+              suelto sería un blanco de un carácter. Con el fondo de la barra de MI
+              MESA y de ancho completo, que es lo que lo hace leerse como título. */}
           <Box key="rotulo-mensajes" flexDirection="row" flexShrink={0}>
             <Button
               key="plegar-mensajes"
               plain
               label={plegados ? 'Mostrar los últimos mensajes' : 'Ocultar los últimos mensajes'}
-              hover={{ underline: true }}
+              hover={{ color: 'yellow' }}
               onPress={() => {
                 void plegarMensajes($, !plegados).catch(() => {})
               }}
             >
-              <Text bold color="black">{`${plegados ? '▸' : '▾'} Últimos mensajes (${ultimos.length})`}</Text>
+              <Text bold inverse color="cyan">
+                {recortar(` ${plegados ? '▸' : '▾'} Últimos mensajes (${ultimos.length}) `, width).padEnd(width)}
+              </Text>
             </Button>
           </Box>
           {ultimos.length === 0 && !plegados ? <Text dimColor>Nada todavía en este repo.</Text> : null}
