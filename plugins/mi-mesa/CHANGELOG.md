@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.27.0] — 2026-12-11
+
+- **Botón `Exit` al pie del panel**, a la derecha de `Clear`: corre `/exit` y
+  cierra la sesión, sin confirmación. Como los otros, solo con Claude parado.
+
 ## [1.26.0] — 2026-12-11
 
 - **Botones `Sí`, `No` y `Clear` al pie del panel**, en su propia franja gris. Los dos primeros envían

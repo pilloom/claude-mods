@@ -2184,7 +2184,7 @@ function sesion(on: On): { status: 'busy' | 'waiting' | 'idle' } {
   return s
 }
 
-test('Sí y No se envían al momento como tuyos, y Clear corre /clear (1.26.0)', async ($, on) => {
+test('Sí y No se envían al momento como tuyos, y Clear y Exit corren su orden (1.26.0)', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
@@ -2192,6 +2192,10 @@ test('Sí y No se envían al momento como tuyos, y Clear corre /clear (1.26.0)',
   const lista = enviados(on)
   const ordenes: string[] = []
   on('command.run', { command: 'clear' }, async (_, e) => {
+    ordenes.push(e.command)
+    return { text: '' }
+  })
+  on('command.run', { command: 'exit' }, async (_, e) => {
     ordenes.push(e.command)
     return { text: '' }
   })
@@ -2207,7 +2211,8 @@ test('Sí y No se envían al momento como tuyos, y Clear corre /clear (1.26.0)',
       { text: 'no', asUser: true },
     ])
     await ui.press({ key: 'limpiar-contexto' })
-    expect(ordenes).toEqual(['clear'])
+    await ui.press({ key: 'salir' })
+    expect(ordenes).toEqual(['clear', 'exit'])
     await ui.unmount()
   }
 })
@@ -2224,7 +2229,7 @@ test('con Claude trabajando o esperando, los botones del pie no se dejan pulsar 
     s.status = status
     await $.session.state((status === 'waiting' ? { status, waitingFor: 'permission prompt' } : { status }) as never)
     await ui.redraw(montado(40).props)
-    for (const key of ['responder-si', 'responder-no', 'limpiar-contexto']) {
+    for (const key of ['responder-si', 'responder-no', 'limpiar-contexto', 'salir']) {
       expect(await ui.find({ type: 'Button', key })).toBeUndefined()
     }
     expect(await ui.find({ type: 'Text', text: ' Sí ' })).toBeDefined()
