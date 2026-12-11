@@ -12,6 +12,7 @@ acaba de contestar.
     Marta antes del jueves
 × • El deploy del viernes no va
  MI MESA v1.15.0 · BACKEND_LANZADERA                          ↻
+🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
 
@@ -27,7 +28,7 @@ firma-digital (4)
   ▼       ▼                   ▼          ▼          ▼
 🏁🐇──────🐢──────────────────🐢─────────🐢─────────🐢────────🚦
 ────────────────────────────────────────────────────────────────
-Últimos mensajes (4)
+▾ Últimos mensajes (4)
 12:31 una linea normal y el titulo de otro color
 12:11 quiero agregar algo al mod, has de cuenta que se divide…
 ```
@@ -1010,6 +1011,21 @@ La línea del ticket cede siete columnas para el `👁️ ▶️` (los dos son e
 ellos, así que los botones quedan siempre en el mismo sitio y ninguna fila pasa
 de `ancho - 1`.
 
+## Buscar un ticket
+
+Debajo del título hay una casilla, `🔍 Buscar` (desde la 1.25.0), siempre a
+la vista en su propia línea. Un clic en ella y filtra la mesa por la clave
+mientras escribes: vale el número a secas (`2669`), la clave (`LAN-2669`) o sin
+guion (`lan2669`). Los tickets que casan conservan el rótulo de su hilo, y la
+cuenta dice cuántos son: `1 de 12 tickets · «2669»`.
+
+**Esc** devuelve el teclado al prompt y deja el filtro puesto; la `×` del borde
+lo quita y vuelve la mesa entera. Lo que tuvieras a medias en el prompt no se toca.
+
+Busca **solo en tu mesa**, por clave y no por título. Si no está, el panel lo
+dice y, con la URL de Jira puesta, ofrece `Abrir LAN-2669 en Jira`; con el
+número a secas y varios proyectos en la mesa, una línea por proyecto.
+
 ## El ticket que sigue
 
 Cuando Claude acaba una tarea y propone qué ticket seguir, lo marca en el panel
@@ -1169,6 +1185,9 @@ El post-it se queda las filas que necesite —las que ocupen las notas ya
 envueltas al ancho menos la equis, más la del rótulo, y como mucho media altura
 del cuerpo— y lo que
 sobra se reparte **tres cuartos para la mesa y uno para los mensajes**.
+Pulsar el rótulo `▾ Últimos mensajes` los pliega (desde la 1.25.0): quedan la
+raya y el rótulo, y la mesa se lleva las demás filas. Otra pulsación los
+devuelve. Se recuerda entre sesiones y vale para todos tus repos.
 Sin notas no ocupa nada. El alto lo da
 `e.props.scroll.bodyRows`, que es el del cuerpo del propio panel; el del
 viewport es el de la pantalla entera y además no redibuja al cambiar, así que no
@@ -1219,8 +1238,9 @@ lo usa y no un hex clavado en el código: así contrasta con el gris del fondo d
 panel en tema claro y en oscuro, mientras un hex fijo se apagaría en uno de los
 dos. `yellow` a secas salía deslavado sobre ese gris.
 
-El título de la mesa va con `inverse` sobre `cyan`; la línea y el rótulo de
-abajo van en **negro**, que es lo que contrasta en un tema claro. **En un tema oscuro
+El título de la mesa y el rótulo de los últimos mensajes (este, desde la 1.25.0)
+van con `inverse` sobre `cyan`, de ancho completo; la línea de
+abajo va en **negro**, que es lo que contrasta en un tema claro. **En un tema oscuro
 las dos se verían apagadas**: están en un solo sitio cada una, al final de
 `hooks/register.tsx`, y se cambian por el color del tema que prefieras.
 
@@ -1260,7 +1280,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 219 tests
+claude plugin test .                # 226 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

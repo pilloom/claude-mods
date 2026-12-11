@@ -5,8 +5,10 @@ import type { Mesa, Notas, Prompt, Regen, Ticket } from '../types'
 import {
   anadirNota,
   carreraDe,
+  clavesPosibles,
   comandoDe,
   envolver,
+  filtrarHilos,
   fraseDeArranque,
   GUIONES,
   ordenesParaAbrir,
@@ -128,6 +130,49 @@ const sugerido = atom({ plugin: 'mi-mesa', key: 'sugerido' } as const, '')
  * tras limpiar el contexto, se vuelve a leer del disco.
  */
 const sugeridoLeido = atom({ plugin: 'mi-mesa', key: 'sugeridoLeido' } as const, false)
+/**
+ * Si los últimos mensajes están plegados (1.25.0); vacío mientras no se haya
+ * pulsado en esta vida del atom, y entonces manda lo guardado en `$.store`,
+ * que es lo que sobrevive a limpiar el contexto y a reiniciar.
+ */
+const mensajes = atom({ plugin: 'mi-mesa', key: 'mensajes' } as const, '')
+/** La clave de `$.store` con esa preferencia: una para todos tus repos. */
+const PLEGADOS = 'mensajesPlegados'
+/**
+ * La casilla de buscar que se dibuja (1.25.0): con qué texto nace y cuántas ha
+ * habido, que va en su `key`. Lo tecleado es del motor hasta que se dibuja otra
+ * casilla, y Enter se la vacía: conservar su texto, o quitarlo con la ×, es
+ * dibujar una nueva. El teclado sigue en ella hasta Esc, que es del motor.
+ */
+const casilla = atom({ plugin: 'mi-mesa', key: 'casilla' } as const, { vez: 0, texto: '' })
+/** Lo escrito en la casilla de buscar; vacío, la mesa entera. */
+const filtro = atom({ plugin: 'mi-mesa', key: 'filtro' } as const, '')
+
+/** Si los mensajes van plegados: lo pulsado aquí o, si nada, lo guardado. */
+async function estanPlegados($: EngineInterface): Promise<boolean> {
+  const aqui = await read($, mensajes)
+  if (aqui) return aqui === 'plegados'
+  return (await $.store.get(PLEGADOS).catch(() => undefined)) === true
+}
+
+/** Pliega o despliega los mensajes, y lo guarda para la próxima sesión. */
+async function plegarMensajes($: EngineInterface, plegar: boolean): Promise<void> {
+  await update($, mensajes, () => (plegar ? 'plegados' : 'abiertos'))
+  await $.store.set(PLEGADOS, plegar)
+}
+
+/** Filtra la mesa por lo escrito y vuelve arriba: la ventana era de otra lista. */
+async function buscarEnMesa($: EngineInterface, texto: string): Promise<void> {
+  await update($, filtro, () => texto.trim())
+  await update($, vista, () => 0)
+}
+
+/** Deja la casilla con ese texto y la mesa filtrada por él; vacío, entera. */
+async function fijarBusqueda($: EngineInterface, texto: string): Promise<void> {
+  await buscarEnMesa($, texto)
+  await update($, casilla, c => ({ vez: c.vez + 1, texto: texto.trim() }))
+}
+
 /**
  * La versión del mod, leída de su `plugin.json`, para la barra del título.
  *
@@ -1621,7 +1666,8 @@ export const register: Register = (on, options) => {
    * cuesta unos golpes de rueda de vuelta.
    */
   on('ui.scroll', { requestId: PANE }, async ($, e) => {
-    const m = await read($, mesa)
+    const entera = await read($, mesa)
+    const m = { ...entera, hilos: filtrarHilos(entera.hilos, await read($, filtro)) }
     // El título abierto suma filas que aquí no se saben contar sin el ancho:
     // se cuenta de más, una por cada 20 caracteres, y el dibujado recorta.
     const leyendo = await read($, abierto)
@@ -1634,8 +1680,14 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const m = await read($, mesa)
+    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const entera = await read($, mesa)
+    const busca = await read($, filtro)
+    const campo = await read($, casilla)
+    const plegados = await estanPlegados($)
+    // Con una búsqueda, la mesa que se dibuja es solo lo que casa; las cifras
+    // del pulso y los avisos son de la mesa entera y no cambian.
+    const m = busca ? { ...entera, hilos: filtrarHilos(entera.hilos, busca) } : entera
     const ultimos = await read($, prompts)
     const post = await read($, notas)
     const reg = await read($, regen)
@@ -1643,7 +1695,10 @@ export const register: Register = (on, options) => {
     const leyendo = await read($, abierto)
     const propuesto = await read($, sugerido)
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
-    const total = m.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
+    const total = entera.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
+    const cuantos = busca
+      ? `${m.hilos.reduce((n, hilo) => n + hilo.tickets.length, 0)} de ${total} tickets · «${busca}»`
+      : `${total} tickets`
     // El ancho es el del cuerpo del Pane, que es lo que una barra o una regla
     // de ancho completo tiene que medir: el del viewport es el de la pantalla,
     // y con el panel acoplado al lado del transcript se pasa y la línea envuelve.
@@ -1695,10 +1750,11 @@ export const register: Register = (on, options) => {
     // Lo que queda para la mesa y los mensajes, ya sin el post-it.
     const libres = Math.max(0, rows - altoNotas)
     const parte = rows >= 12 && libres >= 10
-    const abajo = parte ? Math.max(4, libres - Math.ceil((libres * 3) / 4)) : 0
+    // Plegados se quedan en la raya y el rótulo, y lo demás es para la mesa.
+    const abajo = parte ? (plegados ? 2 : Math.max(4, libres - Math.ceil((libres * 3) / 4))) : 0
     const arriba = parte ? libres - abajo : undefined
     // La línea y el rótulo se quedan dos de las filas del cuarto de abajo.
-    const caben = parte ? Math.max(1, abajo - 2) : ULTIMOS
+    const caben = plegados ? 0 : parte ? Math.max(1, abajo - 2) : ULTIMOS
 
     /**
      * La mesa, aplanada a una fila por línea: el rótulo de cada hilo, sus
@@ -1866,6 +1922,32 @@ export const register: Register = (on, options) => {
         }
       }
     })
+    // Lo buscado no está: se dice, y se ofrece abrirlo en Jira. No se trae al
+    // panel: la mesa es lo que su fichero dice, y esto no lo regenera.
+    if (busca && filas.length === 0) {
+      filas.push(
+        <Text key="sin-resultados" color="warning">
+          {recortar(`«${busca}» no está en tu mesa`, width - 1)}
+        </Text>,
+      )
+      for (const posible of clavesPosibles(entera.hilos, busca)) {
+        const url = urlDeTicket(entera.jira ?? jiraBase, posible)
+        if (!url) continue
+        filas.push(
+          <Box key={`en-jira-${posible}`} flexDirection="row" flexShrink={0}>
+            <Button
+              key={`buscar-en-jira-${posible}`}
+              plain
+              label={`Abrir ${posible} en Jira`}
+              hover={{ color: 'cyan', underline: true }}
+              onPress={press => {
+                void abrirTicket($, url, press.surface).catch(() => {})
+              }}
+            />
+          </Box>,
+        )
+      }
+    }
     /**
      * El marcador de la semana, ya repartido en los trozos que caben.
      *
@@ -1907,8 +1989,10 @@ export const register: Register = (on, options) => {
       : reg.interno
         ? 'Sin pulso: pulsa la ↻ para generarlo con tu Jira'
         : 'Sin pulso: pon el Jira en .mi-mesa.json o en /config y pulsa la ↻'
+    // La casilla de buscar, siempre a la vista si hay algo en lo que buscar.
+    const buscable = total > 0
     const cabecera =
-      2 + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
+      2 + (buscable ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
     /**
      * La carrera de la semana, al pie de la mesa: tres filas —cifras, flechas
      * y pista— más la raya que la separa, que salen de la ventana de la mesa,
@@ -2074,6 +2158,46 @@ export const register: Register = (on, options) => {
               </Button>
             ) : null}
           </Box>
+          {/* La casilla de buscar, en su línea y siempre a la vista. El `value`
+              es el de la última Enter y no lo que está filtrando: el dibujado
+              llega después de la tecla, y uno atrasado le pisaría al que
+              escribe deprisa lo último que tecleó. La × solo sale con algo que
+              quitar.
+              Va **encima** de la cuenta por las flechas: al filtrar dejan de
+              hacer falta y se van, y con ellas delante la casilla perdía el
+              teclado a media palabra y lo demás se escribía en el prompt. */}
+          {buscable ? (
+            <Box key="busqueda" flexDirection="row" width={width} height={1} overflow="hidden" flexShrink={0}>
+              <Text>{'🔍 '}</Text>
+              <Box key="campo" width={Math.max(1, width - 5)} height={1} overflow="hidden">
+                <Input
+                  key={`buscar-${campo.vez}`}
+                  {...(campo.texto ? { value: campo.texto } : {})}
+                  label="Buscar"
+                  placeholder="número de ticket"
+                  submitLabel="filtrar · esc vuelve al prompt"
+                  onInput={texto => {
+                    void buscarEnMesa($, texto).catch(() => {})
+                  }}
+                  onSubmit={texto => {
+                    void fijarBusqueda($, texto).catch(() => {})
+                  }}
+                />
+              </Box>
+              {busca ? (
+                <Button
+                  key="limpiar-busqueda"
+                  plain
+                  dimColor
+                  label="×"
+                  hover={{ color: 'red', bold: true }}
+                  onPress={() => {
+                    void fijarBusqueda($, '').catch(() => {})
+                  }}
+                />
+              ) : null}
+            </Box>
+          ) : null}
           {/* La línea de la cuenta, y en su borde las dos flechas cuando sobra
               mesa: la rueda y las flechas del teclado mueven la ventana, pero
               un panel no enseña ninguna de las dos cosas, y un control que se
@@ -2092,7 +2216,7 @@ export const register: Register = (on, options) => {
                   Lo que se les reserva son cuatro columnas: el glifo de cada una
                   y el espacio que la separa de lo de al lado. */}
               {cut(
-                `${m.supervision ? 'SUPERVISIÓN · ' : ''}${total} tickets · ${m.hilos.length} hilos${asoma} · generada ${m.generated}`,
+                `${m.supervision ? 'SUPERVISIÓN · ' : ''}${cuantos} · ${m.hilos.length} hilos${asoma} · generada ${m.generated}`,
                 Math.max(10, width - (sobra ? 4 : 0)),
               ).padEnd(sobra ? Math.max(0, width - 4) : 0)}
             </Text>
@@ -2215,11 +2339,28 @@ export const register: Register = (on, options) => {
         </Box>
         <Box flexDirection="column" height={abajo || undefined} overflow="hidden" flexShrink={0}>
           {/* Una raya fina, no una fila con el fondo pintado: esa salía gruesa.
-              Negra como el rótulo, que es lo que contrasta en este tema; en uno
-              oscuro las dos se verían apagadas y habría que subirlas de color. */}
+              Negra, que es lo que contrasta en este tema; en uno oscuro se vería
+              apagada y habría que subirla de color. */}
           <Text color="black">{'─'.repeat(width)}</Text>
-          <Text bold color="black">{`Últimos mensajes (${ultimos.length})`}</Text>
-          {ultimos.length === 0 ? <Text dimColor>Nada todavía en este repo.</Text> : null}
+          {/* El rótulo entero es el botón que los pliega (1.25.0): un glifo
+              suelto sería un blanco de un carácter. Con el fondo de la barra de MI
+              MESA y de ancho completo, que es lo que lo hace leerse como título. */}
+          <Box key="rotulo-mensajes" flexDirection="row" flexShrink={0}>
+            <Button
+              key="plegar-mensajes"
+              plain
+              label={plegados ? 'Mostrar los últimos mensajes' : 'Ocultar los últimos mensajes'}
+              hover={{ color: 'yellow' }}
+              onPress={() => {
+                void plegarMensajes($, !plegados).catch(() => {})
+              }}
+            >
+              <Text bold inverse color="cyan">
+                {recortar(` ${plegados ? '▸' : '▾'} Últimos mensajes (${ultimos.length}) `, width).padEnd(width)}
+              </Text>
+            </Button>
+          </Box>
+          {ultimos.length === 0 && !plegados ? <Text dimColor>Nada todavía en este repo.</Text> : null}
           {ultimos.slice(0, caben).map((p, i) => (
             <Text key={`${p.at}-${i}`} dimColor={i > 0}>
               {`${hora(p.at)} ${cut(p.text, Math.max(10, width - 6))}`}
