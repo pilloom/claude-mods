@@ -1138,9 +1138,9 @@ test('el marcador le cuesta a la mesa una fila, y la cuenta lo dice', { options:
     return /(\d+-\d+\/\d+)/.exec(texto)?.[1] ?? ''
   }
   // Sin pulso, la pista «pulsa la ↻» se queda una fila.
-  expect(await ventana()).toBe('1-9/17')
+  expect(await ventana()).toBe('1-8/17')
   pon(disco, `${ROOT}/docs/MI-MESA.md`, `${base}\n## Pulso\n\n\`\`\`\nabren: 62\ncierran: 57\n\`\`\`\n`)
-  expect(await ventana()).toBe('1-9/17')
+  expect(await ventana()).toBe('1-8/17')
 })
 
 /**
@@ -2113,7 +2113,7 @@ test('una sesión nueva abre con los mensajes plegados si así se dejaron (1.25.
   await ui.unmount()
 })
 
-test('la 🔍 filtra por número mientras se escribe y al cerrarla vuelve la mesa entera (1.25.0)', async ($, on) => {
+test('la casilla filtra por número mientras se escribe y la × devuelve la mesa entera (1.25.0)', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
@@ -2121,19 +2121,19 @@ test('la 🔍 filtra por número mientras se escribe y al cerrarla vuelve la mes
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...montado(40), surface })
     const { props } = montado(40)
-    expect(await ui.find({ type: 'Input', key: 'buscar' })).toBeUndefined()
-    await ui.press({ key: 'lupa' })
-    await ui.redraw(props)
-    await ui.input({ key: 'buscar', text: '2678', kind: 'change' })
+    const vez = surface === 'terminal' ? 0 : 1
+    expect(await ui.find({ type: 'Button', key: 'limpiar-busqueda' })).toBeUndefined()
+    await ui.input({ key: `buscar-${vez}`, text: '2678', kind: 'change' })
     await ui.redraw(props)
     expect(await ui.find({ type: 'Text', text: /LAN-2678/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /bucle-sondeo/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /LAN-2669/ })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /origen-qa/ })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /1 de 2 tickets · «2678» · 1 hilos/ })).toBeDefined()
-    await ui.press({ key: 'lupa' })
+    await ui.press({ key: 'limpiar-busqueda' })
     await ui.redraw(props)
-    expect(await ui.find({ type: 'Input', key: 'buscar' })).toBeUndefined()
+    // Una casilla nueva, y por eso vacía.
+    expect(await ui.find({ type: 'Input', key: `buscar-${vez + 1}` })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /LAN-2669/ })).toBeDefined()
     await ui.unmount()
   }
@@ -2149,16 +2149,28 @@ test('lo que no está en la mesa se dice y se ofrece abrirlo en Jira (1.25.0)', 
   })
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount(montado(40))
-  await ui.press({ key: 'lupa' })
-  await ui.redraw(montado(40).props)
-  await ui.input({ key: 'buscar', text: '9999' })
+  await ui.input({ key: 'buscar-0', text: '9999' })
   await ui.redraw(montado(40).props)
   expect(await ui.find({ type: 'Text', text: /«9999» no está en tu mesa/ })).toBeDefined()
   await ui.press({ key: 'buscar-en-jira-LAN-9999' })
   expect(ordenes.some(o => o.some(a => a.endsWith('/browse/LAN-9999')))).toBe(true)
-  // Enter con la casilla vacía la cierra.
-  await ui.input({ key: 'buscar', text: '' })
+  // Enter da otra casilla con lo escrito; vacía, vuelve la mesa entera.
+  expect((await ui.find({ type: 'Input', key: 'buscar-1' }))?.props).toMatchObject({ value: '9999' })
+  await ui.input({ key: 'buscar-1', text: '' })
   await ui.redraw(montado(40).props)
-  expect(await ui.find({ type: 'Input', key: 'buscar' })).toBeUndefined()
+  expect(await ui.find({ type: 'Input', key: 'buscar-2' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'abrir-LAN-2669' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('la casilla va antes que las flechas: filtrar las quita y no puede llevarse el teclado (1.25.0)', async ($, on) => {
+  ficheros(on, ROOT, mesaLarga(40))
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(24))
+  const arbol = JSON.stringify(await ui.drawn())
+  expect(arbol.indexOf('buscar-0')).toBeGreaterThan(-1)
+  expect(arbol.indexOf('"subir"')).toBeGreaterThan(arbol.indexOf('buscar-0'))
   await ui.unmount()
 })

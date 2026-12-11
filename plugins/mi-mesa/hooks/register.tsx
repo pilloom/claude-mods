@@ -138,8 +138,13 @@ const sugeridoLeido = atom({ plugin: 'mi-mesa', key: 'sugeridoLeido' } as const,
 const mensajes = atom({ plugin: 'mi-mesa', key: 'mensajes' } as const, '')
 /** La clave de `$.store` con esa preferencia: una para todos tus repos. */
 const PLEGADOS = 'mensajesPlegados'
-/** Si la casilla de buscar está abierta (1.25.0). La abre y la cierra la 🔍. */
-const buscando = atom({ plugin: 'mi-mesa', key: 'buscando' } as const, false)
+/**
+ * La casilla de buscar que se dibuja (1.25.0): con qué texto nace y cuántas ha
+ * habido, que va en su `key`. Lo tecleado es del motor hasta que se dibuja otra
+ * casilla, y Enter se la vacía: conservar su texto, o quitarlo con la ×, es
+ * dibujar una nueva. El teclado sigue en ella hasta Esc, que es del motor.
+ */
+const casilla = atom({ plugin: 'mi-mesa', key: 'casilla' } as const, { vez: 0, texto: '' })
 /** Lo escrito en la casilla de buscar; vacío, la mesa entera. */
 const filtro = atom({ plugin: 'mi-mesa', key: 'filtro' } as const, '')
 
@@ -162,18 +167,10 @@ async function buscarEnMesa($: EngineInterface, texto: string): Promise<void> {
   await update($, vista, () => 0)
 }
 
-/** Abre la casilla de buscar con el teclado puesto en ella, o la cierra y vacía. */
-async function alternarBusqueda($: EngineInterface, abrir: boolean): Promise<void> {
-  await buscarEnMesa($, '')
-  await update($, buscando, () => abrir)
-  if (!abrir) return
-  // Pulsar un botón no le da el teclado al panel: sin abrirlo con `focus`, lo
-  // que se tecleaba iba a parar al prompt y no a la casilla.
-  await openPane($, true)
-  const { deny } = await $.ui.focus({ requestId: PANE, key: 'buscar' })
-  // Con un borrador en el prompt el motor no le quita el teclado a quien
-  // escribe; un clic en la casilla sí, y hay que decirlo.
-  if (deny) $.ui.toast('Haz clic en la casilla de la mesa para escribir en ella')
+/** Deja la casilla con ese texto y la mesa filtrada por él; vacío, entera. */
+async function fijarBusqueda($: EngineInterface, texto: string): Promise<void> {
+  await buscarEnMesa($, texto)
+  await update($, casilla, c => ({ vez: c.vez + 1, texto: texto.trim() }))
 }
 
 /**
@@ -1402,9 +1399,9 @@ async function abrirSiToca($: EngineInterface): Promise<void> {
   if (toca) await openPane($)
 }
 
-async function openPane($: EngineInterface, focus = false): Promise<void> {
+async function openPane($: EngineInterface): Promise<void> {
   const { repo } = await repoOf($)
-  await $.ui.open({ id: PANE, title: `Mi mesa · ${repo}`, ...(focus ? { focus: true } : {}) })
+  await $.ui.open({ id: PANE, title: `Mi mesa · ${repo}` })
 }
 
 /** `hh:mm` de un apunte; vacío si no trae hora. */
@@ -1686,7 +1683,7 @@ export const register: Register = (on, options) => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const entera = await read($, mesa)
     const busca = await read($, filtro)
-    const casilla = await read($, buscando)
+    const campo = await read($, casilla)
     const plegados = await estanPlegados($)
     // Con una búsqueda, la mesa que se dibuja es solo lo que casa; las cifras
     // del pulso y los avisos son de la mesa entera y no cambian.
@@ -1992,8 +1989,10 @@ export const register: Register = (on, options) => {
       : reg.interno
         ? 'Sin pulso: pulsa la ↻ para generarlo con tu Jira'
         : 'Sin pulso: pon el Jira en .mi-mesa.json o en /config y pulsa la ↻'
+    // La casilla de buscar, siempre a la vista si hay algo en lo que buscar.
+    const buscable = total > 0
     const cabecera =
-      2 + (casilla ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
+      2 + (buscable ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
     /**
      * La carrera de la semana, al pie de la mesa: tres filas —cifras, flechas
      * y pista— más la raya que la separa, que salen de la ventana de la mesa,
@@ -2159,26 +2158,52 @@ export const register: Register = (on, options) => {
               </Button>
             ) : null}
           </Box>
+          {/* La casilla de buscar, en su línea y siempre a la vista. El `value`
+              es el de la última Enter y no lo que está filtrando: el dibujado
+              llega después de la tecla, y uno atrasado le pisaría al que
+              escribe deprisa lo último que tecleó. La × solo sale con algo que
+              quitar.
+              Va **encima** de la cuenta por las flechas: al filtrar dejan de
+              hacer falta y se van, y con ellas delante la casilla perdía el
+              teclado a media palabra y lo demás se escribía en el prompt. */}
+          {buscable ? (
+            <Box key="busqueda" flexDirection="row" width={width} height={1} overflow="hidden" flexShrink={0}>
+              <Text>{'🔍 '}</Text>
+              <Box key="campo" width={Math.max(1, width - 5)} height={1} overflow="hidden">
+                <Input
+                  key={`buscar-${campo.vez}`}
+                  {...(campo.texto ? { value: campo.texto } : {})}
+                  label="Buscar"
+                  placeholder="número de ticket"
+                  submitLabel="filtrar · esc vuelve al prompt"
+                  onInput={texto => {
+                    void buscarEnMesa($, texto).catch(() => {})
+                  }}
+                  onSubmit={texto => {
+                    void fijarBusqueda($, texto).catch(() => {})
+                  }}
+                />
+              </Box>
+              {busca ? (
+                <Button
+                  key="limpiar-busqueda"
+                  plain
+                  dimColor
+                  label="×"
+                  hover={{ color: 'red', bold: true }}
+                  onPress={() => {
+                    void fijarBusqueda($, '').catch(() => {})
+                  }}
+                />
+              ) : null}
+            </Box>
+          ) : null}
           {/* La línea de la cuenta, y en su borde las dos flechas cuando sobra
               mesa: la rueda y las flechas del teclado mueven la ventana, pero
               un panel no enseña ninguna de las dos cosas, y un control que se
               ve se encuentra sin saber el atajo. Van en el mismo `plain` que
               la `↻` del título, y desaparecen con la mesa que cabe entera. */}
           <Box key="cuenta" flexDirection="row" flexShrink={0}>
-            {/* La lupa va delante y no junto a las flechas: ellas aparecen y
-                desaparecen con la mesa que sobra, y la lupa no se mueve. Cuesta
-                tres columnas, el emoji y su espacio. */}
-            <Button
-              key="lupa"
-              plain
-              label={casilla ? 'Cerrar la búsqueda' : 'Buscar un ticket por su número'}
-              hover={{ bold: true }}
-              onPress={() => {
-                void alternarBusqueda($, !casilla).catch(() => {})
-              }}
-            >
-              <Text>{'🔍 '}</Text>
-            </Button>
             {/* En negritas y no apagada: con el marcador debajo, las dos líneas
                 de cifras son lo que se lee de un vistazo bajo el título, y una
                 en gris y la otra en color no se leían como un par. */}
@@ -2192,8 +2217,8 @@ export const register: Register = (on, options) => {
                   y el espacio que la separa de lo de al lado. */}
               {cut(
                 `${m.supervision ? 'SUPERVISIÓN · ' : ''}${cuantos} · ${m.hilos.length} hilos${asoma} · generada ${m.generated}`,
-                Math.max(10, width - 3 - (sobra ? 4 : 0)),
-              ).padEnd(sobra ? Math.max(0, width - 7) : 0)}
+                Math.max(10, width - (sobra ? 4 : 0)),
+              ).padEnd(sobra ? Math.max(0, width - 4) : 0)}
             </Text>
             {sobra ? (
               <Button
@@ -2222,27 +2247,6 @@ export const register: Register = (on, options) => {
               </Button>
             ) : null}
           </Box>
-          {/* La casilla de buscar, solo con la lupa abierta. No se le pasa
-              `value`: el dibujado llega después de la tecla, y uno atrasado le
-              pisaría al que escribe deprisa lo último que tecleó. Lo que está
-              filtrando se lee en la línea de la cuenta. */}
-          {casilla ? (
-            <Box key="busqueda" width={width} height={1} overflow="hidden" flexShrink={0}>
-              <Input
-                key="buscar"
-                label="Ticket"
-                placeholder="número, p. ej. 2669"
-                submitLabel="buscar"
-                onInput={texto => {
-                  void buscarEnMesa($, texto).catch(() => {})
-                }}
-                onSubmit={texto => {
-                  // Enter con la casilla vacía la cierra.
-                  void (texto.trim() ? buscarEnMesa($, texto) : alternarBusqueda($, false)).catch(() => {})
-                }}
-              />
-            </Box>
-          ) : null}
           {/* El marcador de la semana: lo que entró contra lo que salió, del
               Team entero y sin nombres. Una sola fila, y debajo de la cuenta
               porque es de la misma familia —cifras de la mesa, no tickets— y

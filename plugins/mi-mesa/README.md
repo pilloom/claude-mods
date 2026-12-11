@@ -12,7 +12,8 @@ acaba de contestar.
     Marta antes del jueves
 × • El deploy del viernes no va
  MI MESA v1.15.0 · BACKEND_LANZADERA                          ↻
-🔍 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30       ▲ ▼
+🔍 Buscar: número de ticket
+12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
 
 firma-digital (4)
@@ -1012,16 +1013,14 @@ de `ancho - 1`.
 
 ## Buscar un ticket
 
-La **`🔍`** de la línea de la cuenta (desde la 1.25.0) abre una casilla que
-filtra la mesa por la clave mientras escribes: vale el número a secas
-(`2669`), la clave (`LAN-2669`) o sin guion (`lan2669`). Los tickets que
-casan conservan el rótulo de su hilo, y la cuenta dice cuántos son:
-`1 de 12 tickets · «2669»`. Para volver a la mesa entera, la 🔍 otra vez, o
-Enter con la casilla vacía.
+Debajo del título hay una casilla, `🔍 Buscar` (desde la 1.25.0), siempre a
+la vista en su propia línea. Un clic en ella y filtra la mesa por la clave
+mientras escribes: vale el número a secas (`2669`), la clave (`LAN-2669`) o sin
+guion (`lan2669`). Los tickets que casan conservan el rótulo de su hilo, y la
+cuenta dice cuántos son: `1 de 12 tickets · «2669»`.
 
-El teclado pasa a la casilla al abrirla y vuelve al prompt al cerrarla. Si tienes
-un borrador a medias en el prompt, Claude Code no le quita el teclado: un clic
-en la casilla, y el borrador sigue donde estaba.
+**Esc** devuelve el teclado al prompt y deja el filtro puesto; la `×` del borde
+lo quita y vuelve la mesa entera. Lo que tuvieras a medias en el prompt no se toca.
 
 Busca **solo en tu mesa**, por clave y no por título. Si no está, el panel lo
 dice y, con la URL de Jira puesta, ofrece `Abrir LAN-2669 en Jira`; con el
@@ -1281,7 +1280,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 225 tests
+claude plugin test .                # 226 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
