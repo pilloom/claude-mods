@@ -1059,7 +1059,7 @@ espacios de su sangría, y su `├` sigue en la columna del de sus hermanas
 
 ## Sí, No y Clear
 
-Al pie del panel, siempre a la vista (desde la 1.26.0), tres botones para no
+Al pie del panel, en su franja gris y siempre a la vista (desde la 1.26.0), tres botones para no
 escribir. Actúan al momento, sin confirmación:
 
 - **`Sí`** y **`No`** envían `sí` o `no` como mensaje tuyo.

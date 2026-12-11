@@ -155,6 +155,13 @@ const filtro = atom({ plugin: 'mi-mesa', key: 'filtro' } as const, '')
 const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
 
 /**
+ * Los colores del pie, fondo y letra dichos los dos: con `inverse` la letra era
+ * del color del fondo del tema, y en uno claro el `Clear` salía blanco sobre
+ * amarillo, que no se lee.
+ */
+const PIE = { franja: '#3A3A3A', apagado: '#A0A0A0', si: '#2F7D3B', no: '#C62F35', clear: '#F5D90A' } as const
+
+/**
  * Hace lo de un botón del pie, solo si la sesión está parada de verdad.
  *
  * Se le pregunta al motor en la pulsación y no se fía de lo dibujado, que
@@ -2086,7 +2093,7 @@ export const register: Register = (on, options) => {
      * Un botón del pie. Apagado es un texto del mismo ancho y no un botón: un
      * control que se deja pulsar y no hace nada se pulsa tres veces.
      */
-    const boton = (clave: string, rotulo: string, color: 'green' | 'red' | 'yellow', hacer: () => Promise<unknown>) =>
+    const boton = (clave: string, rotulo: string, color: string, fondo: string, hacer: () => Promise<unknown>) =>
       parado ? (
         <Button
           key={clave}
@@ -2097,10 +2104,10 @@ export const register: Register = (on, options) => {
             void alPie($, hacer).catch(() => {})
           }}
         >
-          <Text inverse color={color}>{` ${rotulo} `}</Text>
+          <Text bold color={color} backgroundColor={fondo}>{` ${rotulo} `}</Text>
         </Button>
       ) : (
-        <Text key={`${clave}-apagado`} dimColor>{` ${rotulo} `}</Text>
+        <Text key={`${clave}-apagado`} color={PIE.apagado} backgroundColor={PIE.franja}>{` ${rotulo} `}</Text>
       )
     // `consent`: la respuesta es de quien pulsa, y el turno cuenta como suyo.
     const responder = (text: string) => () =>
@@ -2427,13 +2434,16 @@ export const register: Register = (on, options) => {
         </Box>
         {/* El pie (1.26.0): contestar y limpiar sin escribir. El Clear, en el
             otro extremo: va sin confirmación, y un clic desviado desde el «Sí»
-            no puede vaciar la conversación. */}
-        <Box key="pie" flexDirection="row" width={width} height={1} overflow="hidden" flexShrink={0}>
-          {boton('responder-si', 'Sí', 'green', responder('sí'))}
+            no puede vaciar la conversación. La franja es gris y no cian: con
+            los mensajes plegados se fundiría con la barra de encima. */}
+        <Box key="pie" flexDirection="row" width={width} height={1} overflow="hidden" flexShrink={0} backgroundColor={PIE.franja}>
           <Text> </Text>
-          {boton('responder-no', 'No', 'red', responder('no'))}
+          {boton('responder-si', 'Sí', '#FFFFFF', PIE.si, responder('sí'))}
+          <Text> </Text>
+          {boton('responder-no', 'No', '#FFFFFF', PIE.no, responder('no'))}
           <Box key="hueco-pie" flexGrow={1} />
-          {boton('limpiar-contexto', 'Clear', 'yellow', () => $.command.run({ command: 'clear' }))}
+          {boton('limpiar-contexto', 'Clear', '#000000', PIE.clear, () => $.command.run({ command: 'clear' }))}
+          <Text> </Text>
         </Box>
       </Box>
     )

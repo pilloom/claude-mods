@@ -2,7 +2,7 @@
 
 ## [1.26.0] — 2026-12-11
 
-- **Botones `Sí`, `No` y `Clear` al pie del panel.** Los dos primeros envían
+- **Botones `Sí`, `No` y `Clear` al pie del panel**, en su propia franja gris. Los dos primeros envían
   `sí` o `no` como si lo escribieras; el tercero corre `/clear`, sin
   confirmación y en el otro extremo. Solo se dejan pulsar con Claude parado: a
   mitad de un turno, la respuesta se quedaría en cola y contestaría a una
