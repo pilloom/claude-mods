@@ -266,7 +266,7 @@ export type Pulso = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean }
+    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean; mensajes: '' | 'abiertos' | 'plegados'; buscando: boolean; filtro: string }
   }
   /**
    * La herramienta que el mod registra en marcha, declarada aquí porque los

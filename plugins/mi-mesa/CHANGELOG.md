@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.25.0] — 2026-12-11
+
+- **Los últimos mensajes se pliegan.** El rótulo `▾ Últimos mensajes` es un
+  botón: al pulsarlo se queda solo él, y la mesa gana esas filas. Se recuerda
+  entre sesiones, para todos tus repos.
+- **Buscar un ticket por su número.** La 🔍 de la línea de la cuenta abre una
+  casilla que filtra la mesa mientras escribes: `2669`, `LAN-2669` o
+  `lan2669`. Si no está en tu mesa lo dice y, con la URL de Jira puesta, ofrece
+  abrirlo allí. Otra pulsación de la 🔍, o Enter con la casilla vacía, la cierra.
+
 ## [1.24.0] — 2026-12-05
 
 - **El 👉 del ticket que sigue sobrevive a limpiar el contexto.** Se guarda

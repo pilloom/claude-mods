@@ -14,6 +14,8 @@ import {
   envolver,
   lineaDeTicket,
   parseHistory,
+  clavesPosibles,
+  filtrarHilos,
   parseMesa,
   parseNotas,
   parsePulso,
@@ -971,4 +973,32 @@ test('carreraDe con nombres: cada inicial en el color de su persona, y la cifra 
   // Sin nombres, nada lleva color.
   const sin = carreraDe(ds, { cerrados: 3, abiertos: 2 }, 50, undefined, false)!
   expect([...sin.cifras, ...sin.flechas].some(t => t.color)).toBe(false)
+})
+
+const ticket = (key: string, padre?: string) => ({
+  mark: '·', key, priority: 'med', summary: key, otherThreads: '', ...(padre ? { padre } : {}),
+})
+
+test('filtrar por número encuentra la clave, con guion o sin él, y no toca la mesa', () => {
+  const hilos = [
+    { title: 'a', tickets: [ticket('LAN-1'), { ...ticket('LAN-2669', 'LAN-1'), rama: '└' as const }] },
+    { title: 'b', tickets: [ticket('PAG-30')] },
+  ]
+  for (const texto of ['2669', ' lan-2669 ', 'LAN2669', 'lan 2669']) {
+    const r = filtrarHilos(hilos, texto)
+    expect(r.map(h => h.title)).toEqual(['a'])
+    expect(r[0]?.tickets.map(t => t.key)).toEqual(['LAN-2669'])
+    // Sin su historia encima no cuelga de nadie.
+    expect(r[0]?.tickets[0]?.rama).toBeUndefined()
+  }
+  expect(hilos[0]?.tickets[1]).toEqual({ ...ticket('LAN-2669', 'LAN-1'), rama: '└' })
+  expect(filtrarHilos(hilos, '')).toEqual(hilos)
+})
+
+test('lo que no está se propone con los proyectos de la mesa, o con la clave entera', () => {
+  const hilos = [{ title: 'a', tickets: [ticket('LAN-1'), ticket('MY_P-2'), ticket('LAN-3')] }]
+  expect(clavesPosibles(hilos, '99')).toEqual(['LAN-99', 'MY_P-99'])
+  expect(clavesPosibles(hilos, 'ren-7')).toEqual(['REN-7'])
+  expect(clavesPosibles(hilos, 'ren7')).toEqual(['REN-7'])
+  expect(clavesPosibles(hilos, 'firma')).toEqual([])
 })

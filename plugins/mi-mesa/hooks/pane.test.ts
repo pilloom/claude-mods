@@ -176,7 +176,7 @@ test('el cuarto de abajo pinta los últimos mensajes, sin las barras', async ($,
     props: { scroll: { offset: 0, bodyRows: 40 } } as never,
     requestId: 'mi-mesa',
   })
-  expect(await ui.find({ type: 'Text', text: 'Últimos mensajes (2)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '▾ Últimos mensajes (2)' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /abre el ticket y diles a ellos/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /ya hice el merge del 23/ })).toBeDefined()
   // `/clear` es una orden al host, no un mensaje: no entra.
@@ -197,7 +197,7 @@ test('sin historial legible el cuarto de abajo lo dice en vez de desaparecer', a
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   // Sin props de Pane tampoco: el panel no parte y las dos secciones van seguidas.
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
-  expect(await ui.find({ type: 'Text', text: 'Últimos mensajes (0)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '▾ Últimos mensajes (0)' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'Nada todavía en este repo.' })).toBeDefined()
   await ui.unmount()
 })
@@ -2060,4 +2060,105 @@ test('migrar no escribe nada si el proyecto no se deja leer en ningún sitio (1.
   expect(disco.has(`${ROOT}/.mi-mesa.json`)).toBe(false)
   expect(disco.get(MESA_FILE)).toEqual(MD)
   expect(dicho).toMatch(/^No migré: .*Con ninguna credencial se lee LAN — \/config en https:\/\/equipo\.atlassian\.net: Jira no encuentra proyecto LAN \(404\)/)
+})
+
+/** Monta el panel en un terminal de `bodyRows` filas. */
+const montado = (bodyRows: number) =>
+  ({
+    plugin: 'mi-mesa',
+    surface: 'terminal',
+    component: 'Pane',
+    props: { scroll: { offset: 0, bodyRows } } as never,
+    requestId: 'mi-mesa',
+  }) as const
+
+test('el rótulo de los mensajes los pliega, la mesa gana las filas y se recuerda (1.25.0)', async ($, on) => {
+  ficheros(on, ROOT, mesaLarga(40))
+  abre(on)
+  const guardado = new Map<string, unknown>()
+  on('store.get', async (_, e) => ({ value: guardado.get(e.key) }) as never)
+  on('store.set', async (_, e) => {
+    guardado.set(e.key, e.value)
+    return { value: undefined } as never
+  })
+  on('process.run', async () => ({
+    value: { exitCode: 0, stdout: HIST, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  }))
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(24))
+  const antes = (await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length
+  await ui.press({ key: 'plegar-mensajes' })
+  await ui.redraw(montado(24).props)
+  expect(await ui.find({ type: 'Text', text: '▸ Últimos mensajes (2)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /abre el ticket y diles/ })).toBeUndefined()
+  // De 24 filas los mensajes tenían 6 y se quedan 2: cuatro más para la mesa.
+  expect((await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length).toBe(antes + 4)
+  expect(guardado.get('mensajesPlegados')).toBe(true)
+  await ui.press({ key: 'plegar-mensajes' })
+  await ui.redraw(montado(24).props)
+  expect(await ui.find({ type: 'Text', text: /abre el ticket y diles/ })).toBeDefined()
+  expect(guardado.get('mensajesPlegados')).toBe(false)
+  await ui.unmount()
+})
+
+test('una sesión nueva abre con los mensajes plegados si así se dejaron (1.25.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  on('store.get', async (_, e) => ({ value: e.key === 'mensajesPlegados' ? true : undefined }) as never)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  expect(await ui.find({ type: 'Text', text: '▸ Últimos mensajes (0)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Nada todavía/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('la 🔍 filtra por número mientras se escribe y al cerrarla vuelve la mesa entera (1.25.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...montado(40), surface })
+    const { props } = montado(40)
+    expect(await ui.find({ type: 'Input', key: 'buscar' })).toBeUndefined()
+    await ui.press({ key: 'lupa' })
+    await ui.redraw(props)
+    await ui.input({ key: 'buscar', text: '2678', kind: 'change' })
+    await ui.redraw(props)
+    expect(await ui.find({ type: 'Text', text: /LAN-2678/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /bucle-sondeo/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /LAN-2669/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /origen-qa/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /1 de 2 tickets · «2678» · 1 hilos/ })).toBeDefined()
+    await ui.press({ key: 'lupa' })
+    await ui.redraw(props)
+    expect(await ui.find({ type: 'Input', key: 'buscar' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /LAN-2669/ })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('lo que no está en la mesa se dice y se ofrece abrirlo en Jira (1.25.0)', JIRA, async ($, on) => {
+  ficheros(on, ROOT, MD)
+  abre(on)
+  const ordenes: string[][] = []
+  on('process.run', async (_, e) => {
+    ordenes.push([...(e as unknown as { argv: string[] }).argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  await ui.press({ key: 'lupa' })
+  await ui.redraw(montado(40).props)
+  await ui.input({ key: 'buscar', text: '9999' })
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Text', text: /«9999» no está en tu mesa/ })).toBeDefined()
+  await ui.press({ key: 'buscar-en-jira-LAN-9999' })
+  expect(ordenes.some(o => o.some(a => a.endsWith('/browse/LAN-9999')))).toBe(true)
+  // Enter con la casilla vacía la cierra.
+  await ui.input({ key: 'buscar', text: '' })
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Input', key: 'buscar' })).toBeUndefined()
+  await ui.unmount()
 })

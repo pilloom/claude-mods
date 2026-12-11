@@ -159,6 +159,48 @@ export function ponerRamas(tickets: Ticket[]): void {
   })
 }
 
+/** La clave sin guion ni espacios y en mayúsculas: `lan 2669` vale por `LAN-2669`. */
+function pelada(s: string): string {
+  return s.toUpperCase().replace(/[\s-]+/gu, '')
+}
+
+/**
+ * Los hilos con solo los tickets cuya clave contiene `texto` (1.25.0): el
+ * número a secas, o la clave con guion o sin él. Sin texto, los de siempre.
+ *
+ * Un hilo sin coincidencias se cae entero y los demás conservan su rótulo. Las
+ * ramas se vuelven a poner, porque dependen de lo que quede alrededor: una
+ * subtarea que se queda sin su historia encima no puede colgar de otra.
+ */
+export function filtrarHilos(hilos: readonly Hilo[], texto: string): Hilo[] {
+  const busca = pelada(texto)
+  if (!busca) return [...hilos]
+  const out: Hilo[] = []
+  for (const hilo of hilos) {
+    const tickets = hilo.tickets
+      .filter(t => pelada(t.key).includes(busca))
+      .map(({ rama: _, ...t }): Ticket => t)
+    if (tickets.length === 0) continue
+    ponerRamas(tickets)
+    out.push({ ...hilo, tickets })
+  }
+  return out
+}
+
+/**
+ * Qué claves puede querer decir una búsqueda que no encontró nada, para
+ * ofrecer abrirlas en Jira: la clave entera si se escribió entera y, con el
+ * número a secas, una por cada proyecto que haya en la mesa.
+ */
+export function clavesPosibles(hilos: readonly Hilo[], texto: string): string[] {
+  const t = texto.trim().toUpperCase()
+  const entera = /^([A-Z][A-Z0-9_]*)[\s-]+(\d+)$/u.exec(t) ?? /^([A-Z][A-Z_]*)(\d+)$/u.exec(t)
+  if (entera) return [`${entera[1]}-${entera[2]}`]
+  if (!/^\d+$/u.test(t)) return []
+  const proyectos = new Set(hilos.flatMap(h => h.tickets.map(x => x.key.replace(/-\d+$/u, ''))))
+  return [...proyectos].map(p => `${p}-${t}`)
+}
+
 /**
  * El guion que escribió la mesa, tal como la cabecera del fichero lo nombra.
  *
