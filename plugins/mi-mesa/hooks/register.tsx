@@ -2445,8 +2445,7 @@ export const register: Register = (on, options) => {
           {boton('responder-no', 'No', '#FFFFFF', PIE.no, responder('no'))}
           <Box key="hueco-pie" flexGrow={1} />
           {boton('limpiar-contexto', 'Clear', '#000000', PIE.clear, () => $.command.run({ command: 'clear' }))}
-          {/* Tres columnas entre los dos: ninguno pregunta antes. */}
-          <Text>{'   '}</Text>
+          <Text> </Text>
           {boton('salir', 'Exit', '#000000', PIE.exit, () => $.command.run({ command: 'exit' }))}
           <Text> </Text>
         </Box>

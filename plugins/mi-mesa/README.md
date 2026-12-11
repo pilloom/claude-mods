@@ -31,7 +31,7 @@ firma-digital (4)
 ▾ Últimos mensajes (4)
 12:31 una linea normal y el titulo de otro color
 12:11 quiero agregar algo al mod, has de cuenta que se divide…
- Sí   No                                         Clear   Exit
+ Sí   No                                           Clear  Exit
 ```
 
 ## Instalar
