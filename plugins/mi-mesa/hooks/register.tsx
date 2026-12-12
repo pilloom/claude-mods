@@ -136,8 +136,11 @@ const sugeridoLeido = atom({ plugin: 'mi-mesa', key: 'sugeridoLeido' } as const,
  * que es lo que sobrevive a limpiar el contexto y a reiniciar.
  */
 const mensajes = atom({ plugin: 'mi-mesa', key: 'mensajes' } as const, '')
-/** La clave de `$.store` con esa preferencia: una para todos tus repos. */
+/** Lo mismo para el post-it (1.28.0), que se pliega por su cuenta. */
+const postit = atom({ plugin: 'mi-mesa', key: 'postit' } as const, '')
+/** Las claves de `$.store` con esas dos preferencias: una para todos tus repos. */
 const PLEGADOS = 'mensajesPlegados'
+const NOTAS_PLEGADAS = 'notasPlegadas'
 /**
  * La casilla de buscar que se dibuja (1.25.0): con qué texto nace y cuántas ha
  * habido, que va en su `key`. Lo tecleado es del motor hasta que se dibuja otra
@@ -182,6 +185,11 @@ async function alPie($: EngineInterface, hacer: () => Promise<unknown>): Promise
   }
 }
 
+/*
+ * Dos parejas casi iguales y no una con el atom de parámetro: el motor exige
+ * que cada `read` y cada `update` nombre su atom, para saber qué toca el mod.
+ */
+
 /** Si los mensajes van plegados: lo pulsado aquí o, si nada, lo guardado. */
 async function estanPlegados($: EngineInterface): Promise<boolean> {
   const aqui = await read($, mensajes)
@@ -193,6 +201,19 @@ async function estanPlegados($: EngineInterface): Promise<boolean> {
 async function plegarMensajes($: EngineInterface, plegar: boolean): Promise<void> {
   await update($, mensajes, () => (plegar ? 'plegados' : 'abiertos'))
   await $.store.set(PLEGADOS, plegar)
+}
+
+/** Si las notas van plegadas (1.28.0), igual que los mensajes. */
+async function estanNotasPlegadas($: EngineInterface): Promise<boolean> {
+  const aqui = await read($, postit)
+  if (aqui) return aqui === 'plegados'
+  return (await $.store.get(NOTAS_PLEGADAS).catch(() => undefined)) === true
+}
+
+/** Pliega o despliega las notas, y lo guarda para la próxima sesión. */
+async function plegarNotas($: EngineInterface, plegar: boolean): Promise<void> {
+  await update($, postit, () => (plegar ? 'plegados' : 'abiertos'))
+  await $.store.set(NOTAS_PLEGADAS, plegar)
 }
 
 /** Filtra la mesa por lo escrito y vuelve arriba: la ventana era de otra lista. */
@@ -1725,6 +1746,7 @@ export const register: Register = (on, options) => {
     const campo = await read($, casilla)
     const parado = (await read($, estado)) === 'idle'
     const plegados = await estanPlegados($)
+    const sinNotas = await estanNotasPlegadas($)
     // Con una búsqueda, la mesa que se dibuja es solo lo que casa; las cifras
     // del pulso y los avisos son de la mesa entera y no cambian.
     const m = busca ? { ...entera, hilos: filtrarHilos(entera.hilos, busca) } : entera
@@ -1770,7 +1792,8 @@ export const register: Register = (on, options) => {
     // lugar de recortarse. Una nota a medias —«pedir las claves de stagi…»—
     // obliga a abrir el fichero para leer lo que uno mismo dictó, que es justo
     // lo que el post-it viene a ahorrar.
-    const envueltas = post.lines.slice(0, NOTAS_MAX).map(l => envolver(l, width - MARGEN))
+    // Plegado (1.28.0) no envuelve ninguna: se queda en su rótulo.
+    const envueltas = (sinNotas ? [] : post.lines.slice(0, NOTAS_MAX)).map(l => envolver(l, width - MARGEN))
     // Pero el post-it no se queda con el panel: con notas largas se para a la
     // mitad del cuerpo, y la nota que no entra entera no se pinta a medias,
     // se cuenta en el rótulo. Sin filas conocidas —un test, una superficie que
@@ -1786,7 +1809,7 @@ export const register: Register = (on, options) => {
       alto += nota.length
     }
     const restan = post.lines.length - pintadas.length
-    const altoNotas = alto > 0 ? Math.min(alto, techo) + 1 : 0
+    const altoNotas = post.lines.length > 0 ? Math.min(alto, techo) + 1 : 0
     // Los botones llevan una fila de su franja encima y otra debajo, salvo en
     // un panel bajo, donde esas dos las necesita más la mesa.
     const aire = rows === 0 || rows >= 20 ? 1 : 0
@@ -2135,12 +2158,28 @@ export const register: Register = (on, options) => {
             el gris; en negritas, además, pesa lo que pesa una nota a mano. */}
         {altoNotas > 0 ? (
           <Box flexDirection="column" height={altoNotas} overflow="hidden" flexShrink={0}>
-            <Text bold color="black" backgroundColor="yellow">
-              {recortar(
-                ` NOTAS${restan > 0 ? ` · +${restan}` : ''}${post.enGit ? ' · SE SUBE A GIT: git rm --cached NOTAS.md' : ''} `,
-                width,
-              ).padEnd(width)}
-            </Text>
+            {/* El rótulo entero es el botón que lo pliega (1.28.0), como el de
+                los mensajes. Plegado sigue diciendo cuántas notas hay y, si
+                toca, que se suben a git: ese aviso no se puede esconder. El
+                hover subraya y no cambia el color, que ya va sobre amarillo. */}
+            <Box key="rotulo-notas" flexDirection="row" flexShrink={0}>
+              <Button
+                key="plegar-notas"
+                plain
+                label={sinNotas ? 'Mostrar las notas' : 'Ocultar las notas'}
+                hover={{ underline: true }}
+                onPress={() => {
+                  void plegarNotas($, !sinNotas).catch(() => {})
+                }}
+              >
+                <Text bold color="black" backgroundColor="yellow">
+                  {recortar(
+                    ` ${sinNotas ? '▸' : '▾'} NOTAS (${post.lines.length})${restan > 0 && !sinNotas ? ` · +${restan}` : ''}${post.enGit ? ' · SE SUBE A GIT: git rm --cached NOTAS.md' : ''} `,
+                    width,
+                  ).padEnd(width)}
+                </Text>
+              </Button>
+            </Box>
             {pintadas.map((nota, i) => (
               // La fila entera es el ámbito del hover: la equis se enciende
               // apuntando a cualquier parte de la nota y no solo al glifo, que

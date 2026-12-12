@@ -216,7 +216,7 @@ test('con NOTAS.md el post-it sale arriba, y la mesa sigue debajo', async ($, on
       props: { scroll: { offset: 0, bodyRows: 40 } } as never,
       requestId: 'mi-mesa',
     })
-    expect(await ui.find({ type: 'Text', text: /^ NOTAS +$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^ ▾ NOTAS \(2\) +$/ })).toBeDefined()
     // La viñeta de Markdown se cambia por una sola, y la cabecera no se pinta.
     expect(await ui.find({ type: 'Text', text: '• Pedir las claves de staging a Marta' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'El deploy del viernes no va' })).toBeDefined()
@@ -237,7 +237,7 @@ test('un post-it más largo de lo que cabe dice cuántas notas quedan', async ($
     props: { scroll: { offset: 0, bodyRows: 40 } } as never,
     requestId: 'mi-mesa',
   })
-  expect(await ui.find({ type: 'Text', text: /^ NOTAS · \+2 +$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ ▾ NOTAS \(7\) · \+2 +$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'cinco' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'seis' })).toBeUndefined()
   await ui.unmount()
@@ -499,7 +499,7 @@ test('con notas largas el post-it se para a la mitad y cuenta las que no caben',
   // La primera nota son tres filas y la segunda ya no entra entera en las
   // cinco del tope: no se pinta a medias, se cuenta. Y la mesa no se queda
   // sin sitio debajo.
-  expect(await ui.find({ type: 'Text', text: /^ NOTAS · \+2 +$/u })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ ▾ NOTAS \(3\) · \+2 +$/u })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '  jueves' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /revisar el contrato/u })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /llamar al banco/u })).toBeUndefined()
@@ -2242,5 +2242,51 @@ test('con Claude trabajando o esperando, los botones del pie no se dejan pulsar 
   s.status = 'busy'
   await ui.press({ key: 'responder-si' })
   expect(lista).toEqual([])
+  await ui.unmount()
+})
+
+test('el rótulo de las notas las pliega, la mesa gana las filas y se recuerda (1.28.0)', async ($, on) => {
+  ficheros(on, ROOT, mesaLarga(40), '- una\n- dos\n- tres\n- cuatro\n')
+  abre(on)
+  const guardado = new Map<string, unknown>()
+  on('store.get', async (_, e) => ({ value: guardado.get(e.key) }) as never)
+  on('store.set', async (_, e) => {
+    guardado.set(e.key, e.value)
+    return { value: undefined } as never
+  })
+  // El fichero está en git: el aviso tiene que verse también plegado.
+  on('process.run', async () => ({
+    value: { exitCode: 0, stdout: 'NOTAS.md\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  }))
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  const antes = (await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length
+  expect(await ui.find({ type: 'Text', text: '• tres' })).toBeDefined()
+  await ui.press({ key: 'plegar-notas' })
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Text', text: /^ ▸ NOTAS \(4\) · SE SUBE A GIT/u })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '• tres' })).toBeUndefined()
+  // Las cuatro filas que sueltan se reparten: tres para la mesa, una abajo.
+  expect((await ui.findAll({ type: 'Text', text: /LAN-30\d\d/ })).length).toBe(antes + 3)
+  // Cada sección se pliega por su cuenta.
+  expect(await ui.find({ type: 'Text', text: /▾ Últimos mensajes/u })).toBeDefined()
+  expect([...guardado]).toEqual([['notasPlegadas', true]])
+  await ui.press({ key: 'plegar-notas' })
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Text', text: '• tres' })).toBeDefined()
+  expect(guardado.get('notasPlegadas')).toBe(false)
+  await ui.unmount()
+})
+
+test('una sesión nueva abre con las notas plegadas si así se dejaron (1.28.0)', async ($, on) => {
+  ficheros(on, ROOT, MD, NOTAS)
+  sinGit(on)
+  abre(on)
+  on('store.get', async (_, e) => ({ value: e.key === 'notasPlegadas' ? true : undefined }) as never)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  expect(await ui.find({ type: 'Text', text: /^ ▸ NOTAS \(2\) +$/u })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Pedir las claves/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /▾ Últimos mensajes/u })).toBeDefined()
   await ui.unmount()
 })

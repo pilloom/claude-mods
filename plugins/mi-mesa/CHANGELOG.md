@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.28.0] — 2026-12-11
+
+- **Las notas se pliegan**, como los últimos mensajes. El rótulo `▾ NOTAS (4)`
+  es un botón: al pulsarlo se queda solo él, y sus filas se reparten entre la
+  mesa y los mensajes. Plegado sigue diciendo cuántas notas hay y, si el fichero
+  está en git, el aviso. Se recuerda entre sesiones, para todos tus repos, y
+  aparte de lo que hagas con los mensajes.
+
 ## [1.27.0] — 2026-12-11
 
 - **Botón `Exit` al pie del panel**, a la derecha de `Clear`: corre `/exit` y
