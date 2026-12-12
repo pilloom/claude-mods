@@ -598,7 +598,7 @@ test('carreraDe con abiertos: solo, con la mesa llena, no llegas a la meta', () 
   expect(flechas?.indexOf('▼')).toBe(cifras?.indexOf('16'))
   // Solo y sin vaciar la mesa no hay liebre: no vas en cabeza de nadie.
   expect(pista).not.toContain('🐇')
-  expect(pista?.startsWith('🏁─')).toBe(true)
+  expect(pista?.startsWith('🏁╴╴')).toBe(true)
 })
 
 test('carreraDe con abiertos: solo llega a la meta quien vacía su mesa', () => {

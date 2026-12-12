@@ -2604,8 +2604,8 @@ test('a gh se le pregunta una vez por minuto, pero la rama se mira en cada ciclo
   expect(gh.consultas).toBe(3)
 })
 
-test('la cabecera lleva el azul que se lee en cada tema, y ninguno si no se sabe (1.32.0)', async ($, on) => {
-  ficheros(on, ROOT, MD)
+test('la cabecera y la carrera llevan el azul que se lee en cada tema, y ninguno si no se sabe (1.36.0)', async ($, on) => {
+  ficheros(on, ROOT, CON_PULSO.replace('personas: 9', 'personas: 3\ncarrera: 21 18 11'))
   sinGit(on)
   abre(on)
   let puesto = 'light-daltonized'
@@ -2614,13 +2614,41 @@ test('la cabecera lleva el azul que se lee en cada tema, y ninguno si no se sabe
   const fondo = async () => {
     await $.command.run({ command: 'mi-mesa', args: '' } as never)
     await ui.redraw(montado(40).props)
-    return (await ui.find({ type: 'Box', key: 'cabecera' }))?.props?.backgroundColor
+    const cajas = [await ui.find({ type: 'Box', key: 'cabecera' }), await ui.find({ type: 'Box', key: 'carrera' })]
+    // Que estén las dos: de una que no se dibuja tampoco sale fondo.
+    expect(cajas.every(Boolean)).toBe(true)
+    return cajas.map(c => c?.props?.backgroundColor)
   }
-  expect(await fondo()).toBe('#D6EAF5')
+  expect(await fondo()).toEqual(['#D6EAF5', '#D6EAF5'])
   puesto = 'dark'
-  expect(await fondo()).toBe('#17394A')
+  expect(await fondo()).toEqual(['#17394A', '#17394A'])
   puesto = 'auto'
-  expect(await fondo()).toBeUndefined()
+  expect(await fondo()).toEqual([undefined, undefined])
+  await ui.unmount()
+})
+
+test('con fondo la carrera no lleva rayas, y sus dos filas son para los tickets (1.36.0)', async ($, on) => {
+  const muchos = Array.from({ length: 60 }, (_, i) => `·  LAN-${100 + i}  med  Ticket`)
+  const md = ['> Generado el 2026-10-07', '', '## hilo (60)', '', '```', ...muchos, '```', ''].join('\n')
+  ficheros(on, ROOT, md + CON_PULSO.slice(CON_PULSO.indexOf('## Pulso')).replace('personas: 9', 'personas: 3\ncarrera: 21 18 11'))
+  sinGit(on)
+  abre(on)
+  let puesto = 'auto'
+  on('config.list', async () => ({ value: [{ key: 'theme', value: puesto }] }) as never)
+  const ui = await $.ui.mount(montado(40))
+  const mirar = async () => {
+    await $.command.run({ command: 'mi-mesa', args: '' } as never)
+    await ui.redraw(montado(40).props)
+    expect(await ui.find({ type: 'Box', key: 'carrera' })).toBeDefined()
+    return {
+      rayas: (await ui.findAll({ type: 'Text', text: /^─{30,}$/ })).length,
+      tickets: (await ui.findAll({ type: 'Text', text: '▶️' })).length,
+    }
+  }
+  const sinFondo = await mirar()
+  expect(sinFondo.rayas).toBe(2)
+  puesto = 'light'
+  expect(await mirar()).toEqual({ rayas: 0, tickets: sinFondo.tickets + 2 })
   await ui.unmount()
 })
 

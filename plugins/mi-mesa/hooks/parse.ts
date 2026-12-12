@@ -1098,7 +1098,10 @@ export function carreraDe(
     techo = r.x - 2
   })
 
-  const pista: string[] = Array.from({ length: T }, () => '─')
+  // A trazos (1.36.0), como la línea de una carretera: una raya entera se
+  // confundía con los divisores del panel. Media columna de raya y media de
+  // hueco: el `╌` se ve casi continuo, y una columna entera de hueco, muy suelta.
+  const pista: string[] = Array.from({ length: T }, () => '╴')
   const tomadas = new Set<number>()
   const fila: (Tramo | undefined)[] = Array.from({ length: W }, () => undefined)
   const flechas: (Tramo | undefined)[] = Array.from({ length: W }, () => undefined)

@@ -206,9 +206,10 @@ const borradas = atom({ plugin: 'mi-mesa', key: 'borradas' } as const, [] as Bor
 const PIE = { franja: '#3A3A3A', apagado: '#A0A0A0', si: '#2F7D3B', no: '#C62F35', clear: '#F5D90A', exit: '#E0E0E0' } as const
 
 /**
- * El fondo de la cabecera, del PR a la semana (1.32.0): el azul del título, más
- * bajo. Dos, porque el texto que va encima es el del tema: negro en uno claro y
- * blanco en uno oscuro. Sin saber cuál es, no se pinta, que siempre se lee.
+ * El fondo de la cabecera, del PR a la semana (1.32.0), y el de la carrera al pie
+ * (1.36.0), que es del mismo pulso: en medio, los tickets van sin él. Es el azul
+ * del título, más bajo. Dos, porque el texto que va encima es el del tema: negro
+ * en uno claro y blanco en uno oscuro. Sin saber cuál es, no se pinta, que siempre se lee.
  */
 const FONDO_CABECERA = { claro: '#D6EAF5', oscuro: '#17394A' } as const
 
@@ -2132,8 +2133,8 @@ export const register: Register = (on, options) => {
     const libres = Math.max(0, rows - altoNotas - 1 - 2 * aire)
     const parte = rows >= 12 && libres >= 10
     // Plegados se quedan en la raya y el rótulo, y lo demás es para la mesa.
-    const abajo = parte ? (plegados ? 2 : Math.max(4, libres - Math.ceil((libres * 3) / 4))) : 0
-    const arriba = parte ? libres - abajo : undefined
+    let abajo = parte ? (plegados ? 2 : Math.max(4, libres - Math.ceil((libres * 3) / 4))) : 0
+    let arriba = parte ? libres - abajo : undefined
     // La línea y el rótulo se quedan dos de las filas del cuarto de abajo.
     const caben = plegados ? 0 : parte ? Math.max(1, abajo - 2) : ULTIMOS
 
@@ -2416,7 +2417,7 @@ export const register: Register = (on, options) => {
       2 + (deRama ? 1 : 0) + (buscable ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
     /**
      * La carrera de la semana, al pie de la mesa: tres filas —cifras, flechas
-     * y pista— más la raya que la separa, que salen de la ventana de la mesa,
+     * y pista—, más la raya que la separa si no hay fondo, que salen de la ventana de la mesa,
      * no de los mensajes.
      *
      * Solo si la mesa trae los cierres de cada persona y los tuyos, y solo si
@@ -2435,11 +2436,20 @@ export const register: Register = (on, options) => {
             conNombres,
           )
         : undefined
-    // Cuatro filas: las tres de la carrera y la raya que la separa de la mesa,
-    // como la de los mensajes; sin ella, al desplazar, la mesa parecía
-    // montarse en la carrera.
-    const carrera = posible && (arriba === undefined || arriba - cabecera - 4 >= 3) ? posible : undefined
-    const altoCarrera = carrera ? 4 : 0
+    // Sin nada que la separe, al desplazar, la mesa parecía montarse en la
+    // carrera. Con el tema sabido la separa su fondo (1.36.0), y sobran la raya
+    // de encima y la de debajo, que es la de los mensajes: dos filas más para
+    // los tickets. Sin él van las dos, como antes.
+    const conFondo = claridad !== ''
+    const carrera =
+      posible && (arriba === undefined || arriba - cabecera - (conFondo ? 2 : 4) >= 3) ? posible : undefined
+    const sinRayas = carrera !== undefined && conFondo
+    const altoCarrera = carrera ? (sinRayas ? 3 : 4) : 0
+    // La fila de la raya de los mensajes se la queda la mesa, no ellos.
+    if (sinRayas && arriba !== undefined) {
+      arriba += 1
+      abajo -= 1
+    }
     // Sin filas conocidas —un test, una superficie que no manda las props— no
     // hay reparto y no hay ventana: la mesa se pinta entera, como siempre.
     const visibles = arriba === undefined ? filas.length : Math.max(1, arriba - cabecera - altoCarrera)
@@ -2849,12 +2859,21 @@ export const register: Register = (on, options) => {
               vez en el mismo texto, que `bold` y `dimColor` se pelean. */}
           {carrera ? <Box key="hueco-carrera" flexGrow={1} /> : null}
           {carrera ? (
-            <Box key="carrera" flexDirection="column" flexShrink={0}>
-              {/* La misma raya fina que separa los mensajes: la carrera es
-                  otra sección, y una fila en blanco no lo decía al desplazar. */}
-              <Text key="raya-carrera" color="black">
-                {'─'.repeat(width)}
-              </Text>
+            <Box
+              key="carrera"
+              flexDirection="column"
+              width={width}
+              flexShrink={0}
+              {...(claridad ? { backgroundColor: FONDO_CABECERA[claridad] } : {})}
+            >
+              {/* La misma raya fina que separa los mensajes, si no hay fondo:
+                  la carrera es otra sección, y una fila en blanco no lo decía
+                  al desplazar. */}
+              {sinRayas ? null : (
+                <Text key="raya-carrera" color="black">
+                  {'─'.repeat(width)}
+                </Text>
+              )}
               {[carrera.cifras, carrera.flechas].map((fila, i) => (
                 <Box key={`carrera-${i}`} flexDirection="row">
                   {fila.map((t, j) => (
@@ -2871,8 +2890,9 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column" height={abajo || undefined} overflow="hidden" flexShrink={0}>
           {/* Una raya fina, no una fila con el fondo pintado: esa salía gruesa.
               Negra, que es lo que contrasta en este tema; en uno oscuro se vería
-              apagada y habría que subirla de color. */}
-          <Text color="black">{'─'.repeat(width)}</Text>
+              apagada y habría que subirla de color.
+              Bajo una carrera con fondo sobra: ya se ve dónde acaba. */}
+          {sinRayas ? null : <Text key="raya-mensajes" color="black">{'─'.repeat(width)}</Text>}
           {/* El rótulo entero es el botón que los pliega (1.25.0): un glifo
               suelto sería un blanco de un carácter. Con el fondo de la barra de MI
               MESA y de ancho completo, que es lo que lo hace leerse como título. */}
