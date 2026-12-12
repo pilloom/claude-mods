@@ -10,7 +10,8 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.31.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.32.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
@@ -51,7 +52,8 @@ marketplace, no el del repo—, que es el id que piden `/plugin configure` y
 ## Qué necesita
 
 Nada obligatorio salvo para la mesa: el post-it y el sonido se añaden solos
-donde haya con qué.
+donde haya con qué. La línea del PR necesita `gh` con la sesión iniciada
+(`gh auth login`); sin él, no sale.
 
 Para la mesa, el **generador del propio mod**: la **`↻`** del panel pide a Jira
 y escribe `docs/MI-MESA.md` en la raíz del repositorio de la sesión, y cada
@@ -1026,6 +1028,30 @@ La línea del ticket cede siete columnas para el `👁️ ▶️` (los dos son e
 ellos, así que los botones quedan siempre en el mismo sitio y ninguna fila pasa
 de `ancho - 1`.
 
+## El PR de la rama
+
+Debajo del título sale el PR de la rama en la que estás (desde la 1.32.0), y
+pulsar la línea lo abre en el navegador:
+
+```
+ PR #43 · abierto · ✗ 1 de 5 checks · 2 en curso
+```
+
+- **El estado** es `abierto`, `borrador`, `fusionado` o `cerrado`.
+- **Los checks** los clasifica `gh pr checks`: uno saltado cuenta como que pasa y
+  uno cancelado, como que falla. `✓ 5 checks` es que pasan todos; `sin checks`,
+  que el PR no tiene; y si no se pudieron leer, esa parte no sale.
+
+**El panel no espera a GitHub**: `gh` corre en segundo plano, sin apilar
+consultas, y la línea aparece cuando contesta. Se le pregunta una vez por minuto,
+al acabar cada turno y con `/mi-mesa`. La rama se mira cada 15 s, y al cambiarla
+se quita el PR de la anterior sin esperar a la red. No gasta tokens: no pasa por
+Claude.
+
+Sin PR, con el HEAD suelto, sin `gh` o sin sesión en GitHub **no hay línea**, ni
+hueco, ni error. Si la red falla se queda lo último que se leyó de esa rama, que
+puede estar atrasado.
+
 ## Buscar un ticket
 
 Debajo del título hay una casilla, `🔍 Buscar` (desde la 1.25.0), siempre a
@@ -1331,7 +1357,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 244 tests
+claude plugin test .                # 250 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

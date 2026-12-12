@@ -1,4 +1,4 @@
-import type { Dorsal, Hilo, Mesa, Notas, Prompt, Pulso, Ticket } from '../types'
+import type { Dorsal, Hilo, Mesa, Notas, PrDeRama, Prompt, Pulso, Ticket } from '../types'
 
 /**
  * Una línea de ticket: la marca de estado y todo lo que viene detrás.
@@ -1299,6 +1299,76 @@ export function nombreDeSesion(texto: string, id: string): string {
     }
   }
   return nombre
+}
+
+const ESTADOS_PR = { OPEN: 'abierto', MERGED: 'fusionado', CLOSED: 'cerrado' } as const
+
+/**
+ * El PR de la rama (1.32.0), de lo que escribe
+ * `gh pr view --json number,state,isDraft,url`; `undefined` si no se entiende.
+ */
+export function leerPr(texto: string): PrDeRama | undefined {
+  try {
+    const o = JSON.parse(texto) as { number?: unknown; state?: unknown; isDraft?: unknown; url?: unknown } | null
+    const estado = ESTADOS_PR[o?.state as keyof typeof ESTADOS_PR]
+    if (!estado || !Number.isInteger(o?.number)) return undefined
+    // La dirección acaba en la orden que abre el navegador: solo una web.
+    if (typeof o?.url !== 'string' || !/^https?:\/\/\S+$/u.test(o.url)) return undefined
+    return { numero: o.number as number, url: o.url, estado: estado === 'abierto' && o.isDraft === true ? 'borrador' : estado }
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * La cuenta de checks, de `gh pr checks --json bucket`. Se le pide a `gh` ya
+ * clasificada: es quien sabe cuál es la última vuelta de un check repetido. Uno
+ * saltado cuenta como que pasa, y uno cancelado como que falla, igual que allí.
+ */
+export function leerChecks(texto: string): PrDeRama['checks'] {
+  try {
+    const lista = JSON.parse(texto) as { bucket?: unknown }[]
+    if (!Array.isArray(lista)) return undefined
+    const son = (...cubos: string[]) => lista.filter(c => cubos.includes(String(c?.bucket))).length
+    const pasan = son('pass', 'skipping')
+    const fallan = son('fail', 'cancel')
+    return { pasan, fallan, corren: lista.length - pasan - fallan }
+  } catch {
+    return undefined
+  }
+}
+
+export type TonoDePr = 'nada' | 'bien' | 'mal' | 'espera' | 'fusionado' | 'apagado'
+
+/** La línea del PR en trozos de un color cada uno, que juntos caben en `width`. */
+export function trozosDePr(pr: PrDeRama, width: number): { text: string; tono: TonoDePr }[] {
+  const tonos = { abierto: 'bien', borrador: 'apagado', fusionado: 'fusionado', cerrado: 'mal' } as const
+  const trozos: { text: string; tono: TonoDePr }[] = [
+    { text: ` PR #${pr.numero} · `, tono: 'nada' },
+    { text: pr.estado, tono: tonos[pr.estado] },
+  ]
+  if (pr.checks) {
+    const { pasan, fallan, corren } = pr.checks
+    const total = pasan + fallan + corren
+    const checks = total === 1 ? 'check' : 'checks'
+    trozos.push({ text: ' · ', tono: 'nada' })
+    if (total === 0) trozos.push({ text: 'sin checks', tono: 'apagado' })
+    else if (fallan === 0 && corren === 0) trozos.push({ text: `✓ ${total} ${checks}`, tono: 'bien' })
+    if (fallan > 0) trozos.push({ text: `✗ ${fallan} de ${total} ${checks}`, tono: 'mal' })
+    if (fallan > 0 && corren > 0) trozos.push({ text: ' · ', tono: 'nada' })
+    if (corren > 0) trozos.push({ text: fallan > 0 ? `${corren} en curso` : `● ${corren} de ${total} ${checks} en curso`, tono: 'espera' })
+  }
+  const caben: typeof trozos = []
+  let libre = width
+  for (const t of trozos) {
+    if (libre <= 0) break
+    const text = recortar(t.text, libre)
+    if (text) caben.push({ ...t, text })
+    // Recortado uno, lo de detrás ya no va: saldría pegado a los puntos.
+    if (text !== t.text) break
+    libre -= anchoEnTerminal(text)
+  }
+  return caben
 }
 
 /** Con menos columnas que estas, un nombre recortado ya no se reconoce. */

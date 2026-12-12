@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, RenderSurface } from 'claude-code'
 
-import type { Mesa, Notas, Prompt, Regen, Ticket } from '../types'
+import type { Mesa, Notas, Pr, Prompt, Regen, Ticket } from '../types'
 import {
   anadirNota,
   barraDeTitulo,
@@ -14,6 +14,8 @@ import {
   filtrarHilos,
   fraseDeArranque,
   GUIONES,
+  leerChecks,
+  leerPr,
   nombreDeSesion,
   ordenesParaAbrir,
   parseHistory,
@@ -23,6 +25,7 @@ import {
   quitarNotaN,
   recortar,
   tonoDeTicket,
+  trozosDePr,
   trozosDePulso,
   trozosDeTicket,
   urlDeTicket,
@@ -101,6 +104,12 @@ const COLA = 1200
 const REGEN_TIMEOUT = 60_000
 /** Lo que hay que contestar a la confirmación para que el guion corra. */
 const CONFIRMA = 'Regenerar'
+/** Cada cuánto se le pregunta a GitHub por el PR; la rama se mira en cada ciclo. */
+const PR_CADA_MS = 60_000
+/** Lo que se espera a `gh` antes de dejarlo para la próxima. */
+const PR_TIMEOUT = 20_000
+/** El color de cada trozo de la línea del PR; lo que falta va sin él. */
+const COLOR_PR = { bien: 'success', mal: 'error', espera: 'warning', fusionado: 'magenta' } as const
 const EMPTY: Mesa = { repo: '', generated: '?', hilos: [], mtimeMs: 0 }
 const SIN_NOTAS: Notas = { lines: [], mtimeMs: 0 }
 const QUIETO: Regen = { fase: 'quieto' }
@@ -169,6 +178,8 @@ const filtro = atom({ plugin: 'mi-mesa', key: 'filtro' } as const, '')
 const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
 /** El nombre de esta sesión (1.29.0), para la barra del título; vacío, sin él. */
 const sesion = atom({ plugin: 'mi-mesa', key: 'sesion' } as const, '')
+/** El PR de la rama actual (1.32.0), para la línea de debajo del título. */
+const pr = atom({ plugin: 'mi-mesa', key: 'pr' } as const, { donde: '', at: 0 } as Pr)
 /**
  * Las notas quitadas con la equis que aún se pueden devolver (1.30.0), la
  * última al final. Una lista y no una sola: quitar dos seguidas no puede dejar
@@ -1203,7 +1214,7 @@ const ARRANCA = 'Arrancar'
 const ENVIA = 'Enviar'
 
 /**
- * Abre el ticket en el navegador, con un botón y no con un enlace del terminal.
+ * Abre un ticket, o el PR de la rama, en el navegador, con un botón y no con un enlace del terminal.
  *
  * Un hipervínculo OSC 8 solo se pulsa en los terminales que lo entienden, y
  * Terminal.app no es uno de ellos con seguridad; un botón del panel sí se pulsa
@@ -1576,6 +1587,62 @@ async function refreshSesion($: EngineInterface): Promise<void> {
   }
 }
 
+/** Carpeta y rama actuales, o vacío sin repo o con el HEAD suelto. */
+async function ramaActual($: EngineInterface, root: string): Promise<string> {
+  const r = await $.process
+    .run(['git', '-C', root, 'symbolic-ref', '--quiet', '--short', 'HEAD'], { timeoutMs: 5_000 })
+    .catch(() => undefined)
+  const rama = r?.exitCode === 0 ? r.stdout.trim() : ''
+  return rama ? `${root} ${rama}` : ''
+}
+
+/** Si ya hay una consulta del PR en marcha: con la red lenta no se apilan. */
+let mirandoPr = false
+
+/**
+ * Relee el PR de la rama actual con `gh` (1.32.0).
+ *
+ * 🔑 Se llama siempre **sin `await`**: sale a la red, y ni el arranque de la
+ * sesión ni el ciclo de 15 s pueden esperarla. El panel pinta el atom.
+ *
+ * La rama se mira cada vez, que es local: al cambiarla, el PR de la anterior se
+ * quita ya, sin esperar a GitHub. A `gh` se le pregunta una vez por minuto, o
+ * en el momento con `ya`.
+ */
+async function refreshPr($: EngineInterface, ya = false): Promise<void> {
+  if (mirandoPr) return
+  mirandoPr = true
+  try {
+    const { root } = await repoOf($)
+    const donde = await ramaActual($, root)
+    const prev = await read($, pr)
+    if (prev.donde !== donde) await update($, pr, () => ({ donde, at: 0 }))
+    if (!donde) return
+    const ahora = await $.clock.now()
+    if (!ya && prev.donde === donde && ahora - prev.at < PR_CADA_MS) return
+    const gh = (...args: string[]) =>
+      $.process
+        .run(['gh', 'pr', ...args], { cwd: root, timeoutMs: PR_TIMEOUT, env: { GH_PROMPT_DISABLED: '1' } })
+        .catch(() => undefined)
+    const [vista, cuenta] = await Promise.all([gh('view', '--json', 'number,state,isDraft,url'), gh('checks', '--json', 'bucket')])
+    // Si cambió la rama mientras tanto, no se sabe de cuál contestó: se tira.
+    if ((await ramaActual($, root)) !== donde) return
+    const leido = vista?.exitCode === 0 ? leerPr(vista.stdout) : undefined
+    const sinPr = vista !== undefined && vista.exitCode !== 0 && /no (?:open )?pull requests? found/iu.test(vista.stderr)
+    const sinChecks = cuenta !== undefined && cuenta.exitCode !== 0 && /no checks reported/iu.test(cuenta.stderr)
+    const checks = sinChecks ? { pasan: 0, fallan: 0, corren: 0 } : cuenta ? leerChecks(cuenta.stdout) : undefined
+    await update($, pr, p => {
+      if (leido) return { donde, at: ahora, pr: { ...leido, ...(checks ? { checks } : {}) } }
+      // Sin red o sin `gh` no se sabe nada nuevo, y se queda lo último leído.
+      return sinPr || !p.pr ? { donde, at: ahora } : { ...p, at: ahora }
+    })
+  } catch {
+    // Es un adorno: si falla, el panel sigue como estaba.
+  } finally {
+    mirandoPr = false
+  }
+}
+
 /** Abre el panel al empezar, solo si el repo tiene algo que enseñar en él. */
 async function abrirSiToca($: EngineInterface): Promise<void> {
   const { root } = await repoOf($)
@@ -1724,7 +1791,9 @@ export const register: Register = (on, options) => {
     await refreshNotas($)
     await refreshPrompts($)
     await refreshSesion($)
+    void refreshPr($)
     $.clock.every(15_000, async () => {
+      void refreshPr($)
       await refresh($)
       await refreshNotas($)
       await caducarBorradas($)
@@ -1753,6 +1822,7 @@ export const register: Register = (on, options) => {
     await refreshNotas($)
     await refreshPrompts($)
     await refreshSesion($)
+    void refreshPr($, true)
     await openPane($)
     return { text: 'Panel de la mesa abierto.' }
   })
@@ -1878,6 +1948,9 @@ export const register: Register = (on, options) => {
     // El nombre automático llega con el primer turno. Sin `await`: es un adorno
     // y no puede retrasar a la sesión.
     void refreshSesion($).catch(() => {})
+    // Al acabar el turno, en el momento: es cuando Claude acaba de abrir un PR
+    // o de subir algo.
+    void refreshPr($, e.status === 'idle')
     return next(e)
   })
 
@@ -1899,6 +1972,7 @@ export const register: Register = (on, options) => {
     const mirilla = await read($, vista)
     const leyendo = await read($, abierto)
     const propuesto = await read($, sugerido)
+    const { pr: deRama } = await read($, pr)
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
     const total = entera.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
     const cuantos = busca
@@ -2205,7 +2279,7 @@ export const register: Register = (on, options) => {
     // La casilla de buscar, siempre a la vista si hay algo en lo que buscar.
     const buscable = total > 0
     const cabecera =
-      2 + (buscable ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
+      2 + (deRama ? 1 : 0) + (buscable ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
     /**
      * La carrera de la semana, al pie de la mesa: tres filas —cifras, flechas
      * y pista— más la raya que la separa, que salen de la ventana de la mesa,
@@ -2447,6 +2521,30 @@ export const register: Register = (on, options) => {
               </Button>
             ) : null}
           </Box>
+          {/* El PR de la rama (1.32.0): un solo botón con un Text por color, que
+              se abre pulsando en cualquier parte de la línea. */}
+          {deRama ? (
+            <Box key="pr" flexDirection="row" flexShrink={0}>
+              <Button
+                key="abrir-pr"
+                plain
+                label={`Abrir el PR #${deRama.numero}`}
+                hover={{ underline: true }}
+                onPress={press => {
+                  void abrirTicket($, deRama.url, press.surface).catch(() => {})
+                }}
+              >
+                {trozosDePr(deRama, width).map((t, i) => (
+                  <Text
+                    key={`pr-${i}`}
+                    {...(t.tono === 'apagado' ? { dimColor: true } : t.tono === 'nada' ? {} : { color: COLOR_PR[t.tono] })}
+                  >
+                    {t.text}
+                  </Text>
+                ))}
+              </Button>
+            </Box>
+          ) : null}
           {/* La casilla de buscar, en su línea y siempre a la vista. El `value`
               es el de la última Enter y no lo que está filtrando: el dibujado
               llega después de la tecla, y uno atrasado le pisaría al que

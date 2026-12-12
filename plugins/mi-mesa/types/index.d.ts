@@ -202,6 +202,24 @@ export type Dorsal = {
   nombre?: string
 }
 
+/** El PR de la rama actual (1.32.0), ya leído de lo que contesta `gh`. */
+export type PrDeRama = {
+  numero: number
+  url: string
+  estado: 'abierto' | 'borrador' | 'fusionado' | 'cerrado'
+  /** Cuántos checks van de cada manera; falta si no se pudieron leer. */
+  checks?: { pasan: number; fallan: number; corren: number }
+}
+
+/** Lo último que se supo del PR, y de dónde y cuándo se supo. */
+export type Pr = {
+  /** Carpeta y rama de la consulta: con otra, lo que haya no vale. Vacío, sin rama. */
+  donde: string
+  /** Cuándo se le preguntó a `gh` por última vez, haya contestado o no. */
+  at: number
+  pr?: PrDeRama
+}
+
 export type Pulso = {
   /** Tickets creados en el tramo. */
   abren: number
@@ -274,7 +292,7 @@ export type Pulso = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean; mensajes: '' | 'abiertos' | 'plegados'; postit: '' | 'abiertos' | 'plegados'; casilla: { vez: number; texto: string }; filtro: string; estado: 'busy' | 'waiting' | 'idle'; sesion: string; borradas: { nota: string; n: number; antes: string; despues: string; at: number }[] }
+    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean; mensajes: '' | 'abiertos' | 'plegados'; postit: '' | 'abiertos' | 'plegados'; casilla: { vez: number; texto: string }; filtro: string; estado: 'busy' | 'waiting' | 'idle'; sesion: string; pr: Pr; borradas: { nota: string; n: number; antes: string; despues: string; at: number }[] }
   }
   /**
    * La herramienta que el mod registra en marcha, declarada aquí porque los

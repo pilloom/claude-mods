@@ -2452,3 +2452,133 @@ test('el ▶️ de una nota no envía nada con Dejarlo (1.30.0)', async ($, on) 
   expect(lista).toEqual([])
   await ui.unmount()
 })
+
+const URL_PR = 'https://github.com/x/y/pull/43'
+
+/** Un git y un gh de mentira, que se cambian a mitad del test. */
+function conGh(on: On) {
+  const gh = {
+    rama: 'una-rama',
+    vista: { exitCode: 0, stdout: JSON.stringify({ number: 43, state: 'OPEN', isDraft: false, url: URL_PR }), stderr: '' },
+    checks: { exitCode: 0, stdout: '[{"bucket":"pass"},{"bucket":"fail"}]', stderr: '' },
+    consultas: 0,
+    abiertos: [] as string[][],
+    /** Lo que tarda la red: gh no contesta hasta que se cumpla. */
+    espera: Promise.resolve(),
+  }
+  on('process.run', async (_, e) => {
+    const value = { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+    if (e.argv.includes('symbolic-ref')) return { value: { ...value, exitCode: 0, stdout: `${gh.rama}\n` } }
+    if (e.argv[0] === 'gh') {
+      if (e.argv[2] === 'view') gh.consultas++
+      const contesta = e.argv[2] === 'view' ? gh.vista : gh.checks
+      await gh.espera
+      return { value: { ...value, ...contesta } }
+    }
+    if (e.argv[0] === 'open') {
+      gh.abiertos.push([...e.argv])
+      return { value: { ...value, exitCode: 0 } }
+    }
+    return { value }
+  })
+  return gh
+}
+
+test('bajo el título sale el PR de la rama, y pulsarlo lo abre (1.32.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  abre(on)
+  sistema(on, 'Darwin', '24.1.0')
+  const clock = mock.clock(on)
+  const gh = conGh(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  await clock.settle()
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...montado(40), surface })
+    expect(await ui.find({ type: 'Text', text: ' PR #43 · ' })).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: 'abierto' }))?.props).toMatchObject({ color: 'success' })
+    expect((await ui.find({ type: 'Text', text: '✗ 1 de 2 checks' }))?.props).toMatchObject({ color: 'error' })
+    gh.abiertos.length = 0
+    await ui.press({ key: 'abrir-pr' })
+    await clock.settle()
+    expect(gh.abiertos).toEqual([['open', URL_PR]])
+    await ui.unmount()
+  }
+})
+
+test('el panel no espera a gh: se abre sin la línea y sale cuando contesta (1.32.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  const titulos = abre(on)
+  const clock = mock.clock(on)
+  const gh = conGh(on)
+  let contesta = () => {}
+  gh.espera = new Promise<void>(r => (contesta = r))
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  expect(titulos.length).toBe(1)
+  const ui = await $.ui.mount(montado(40))
+  expect(await ui.find({ type: 'Button', key: 'abrir-pr' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /▶ LAN-2669 ALTA/ })).toBeDefined()
+  // Con una en marcha no se lanza otra.
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  await clock.settle()
+  expect(gh.consultas).toBe(1)
+  contesta()
+  await clock.settle()
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Button', key: 'abrir-pr' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('sin red se queda el último PR; sin PR o en otra rama, se quita (1.32.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  abre(on)
+  const clock = mock.clock(on)
+  const gh = conGh(on)
+  const ui = await $.ui.mount(montado(40))
+  const mirar = async () => {
+    await $.command.run({ command: 'mi-mesa', args: '' } as never)
+    await clock.settle()
+    await ui.redraw(montado(40).props)
+    return (await ui.find({ type: 'Button', key: 'abrir-pr' })) !== undefined
+  }
+  const bien = gh.vista
+  expect(await mirar()).toBe(true)
+  gh.vista = { exitCode: 1, stdout: '', stderr: 'error connecting to api.github.com' }
+  expect(await mirar()).toBe(true)
+  gh.vista = { exitCode: 1, stdout: '', stderr: 'no pull requests found for branch "una-rama"' }
+  expect(await mirar()).toBe(false)
+  gh.vista = bien
+  expect(await mirar()).toBe(true)
+  // Otra rama y sin red: el PR de la anterior no es el de esta.
+  gh.rama = 'otra-rama'
+  gh.vista = { exitCode: 1, stdout: '', stderr: 'error connecting to api.github.com' }
+  expect(await mirar()).toBe(false)
+  await ui.unmount()
+})
+
+test('a gh se le pregunta una vez por minuto, pero la rama se mira en cada ciclo (1.32.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  abre(on)
+  const clock = mock.clock(on)
+  const gh = conGh(on)
+  // El arranque tampoco espera: con gh sin contestar, la sesión empieza igual.
+  let contesta = () => {}
+  gh.espera = new Promise<void>(r => (contesta = r))
+  // Como `arranca`, pero con el reloj de mentira en marcha en vez de contestado.
+  on('command.register', async () => ({ value: undefined }) as never)
+  on('tool.register', async () => ({ value: undefined }) as never)
+  on('session.start', async (_, e) => e as never)
+  await ($ as { session: { start: (e: unknown) => Promise<unknown> } }).session.start({ source: 'startup', cwd: ROOT })
+  contesta()
+  await clock.settle()
+  expect(gh.consultas).toBe(1)
+  await clock.advance(45_000)
+  await clock.settle()
+  expect(gh.consultas).toBe(1)
+  await clock.advance(15_000)
+  await clock.settle()
+  expect(gh.consultas).toBe(2)
+  gh.rama = 'otra-rama'
+  await clock.advance(15_000)
+  await clock.settle()
+  expect(gh.consultas).toBe(3)
+})
