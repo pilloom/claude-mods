@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.36.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.37.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
@@ -1081,6 +1081,29 @@ fallan es `PR✗`. `PR✓` habla de los checks, no de que esté aprobado.
 
 La marca le quita cuatro columnas al resumen de su fila, no a las demás.
 
+## Los tickets estancados
+
+Un ticket **en curso que lleva una semana o más sin moverse** lo dice en su fila,
+en ámbar, a la izquierda de su PR y del `👁️` (desde la 1.37.0):
+
+```
+▶ ✅ LAN-2771 med  Reintentar el cobro fallido…  12d 👁️ ▶️
+```
+
+- **Moverse** es cualquier cambio en Jira, también un comentario: es la fecha de
+  «Actualizado» del ticket. Los commits y los PR no cuentan, salvo que tu Jira
+  lo actualice con ellos.
+- **Los que tienen subtareas no lo llevan.** Una historia se mueve por ellas, y
+  Jira no le cambia la fecha: saldría parada con gente trabajando debajo. Cada
+  subtarea en curso lleva la suya.
+- **Los días son hasta que se generó la mesa**, no hasta hoy: de lo que pasó
+  después el fichero no sabe nada. Para ponerlos al día, la `↻`.
+- Son días naturales, y el límite está en `DIAS_ESTANCADO`, en `hooks/parse.ts`.
+
+En el fichero es una columna opcional de la cola, `~AAAA-MM-DD`, entre el
+`↑PADRE` y los `+hilos`. La escribe el generador del mod; la mesa que no la trae
+se pinta como siempre.
+
 ## El ticket en el que estás
 
 Si el nombre de la rama lleva la clave de un ticket de tu mesa, su fila sale en
@@ -1408,7 +1431,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 258 tests
+claude plugin test .                # 261 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

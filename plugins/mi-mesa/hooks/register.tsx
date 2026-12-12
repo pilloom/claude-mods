@@ -11,6 +11,7 @@ import {
   comandoDe,
   conPegados,
   devolverNota,
+  diasParado,
   envolver,
   filtrarHilos,
   fraseDeArranque,
@@ -2200,7 +2201,10 @@ export const register: Register = (on, options) => {
         // El PR del ticket (1.35.0) son cuatro columnas más, también de su línea.
         const suPr = conPr.get(t.key)
         const marcaPr = suPr && MARCA_PR[suPr.estado]
-        const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0) - (suPr ? 4 : 0)))
+        // Los días parado (1.37.0), lo mismo: lo que midan, de su línea.
+        const dias = diasParado(t, entera.generated)
+        const enDias = dias === undefined ? '' : ` ${dias}d`
+        const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0) - (suPr ? 4 : 0) - enDias.length))
         if (enSangria) {
           if (trozos.antes.startsWith('  ')) trozos.antes = trozos.antes.slice(2)
           else if (!trozos.antes && trozos.despues.startsWith('  ')) trozos.despues = trozos.despues.slice(2)
@@ -2257,6 +2261,11 @@ export const register: Register = (on, options) => {
                     {`${antes}${clave}${despues}`}
                   </Text>,
                 ]}
+            {enDias ? (
+              <Text key="parado" {...(esActual ? { color: FILA_ACTUAL.letra, bold: true } : { color: 'warning' })}>
+                {enDias}
+              </Text>
+            ) : null}
             {suPr && marcaPr
               ? [
                   <Text key="hueco-pr"> </Text>,

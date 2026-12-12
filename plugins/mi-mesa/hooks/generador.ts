@@ -395,12 +395,33 @@ export function progresoDe(issue: Issue): string | undefined {
 }
 
 /**
+ * El día en que se movió por última vez un ticket en curso (1.37.0), que es de lo
+ * que el panel saca cuántos lleva parado; nada si no se puede decir.
+ *
+ * Va la fecha y no los días, que dependen de cuándo se mire y de qué se tenga por
+ * mucho: eso lo decide el panel.
+ *
+ * 🔴 De uno con subtareas no se dice: se mueve por ellas, y Jira no le toca el
+ * `updated` cuando cambian. Una historia con gente trabajando debajo saldría
+ * parada. Sus subtareas llevan cada una la suya.
+ */
+export function movidoDe(issue: Issue): string | undefined {
+  const f = issue.fields
+  if (f.status?.statusCategory?.key !== 'indeterminate' || (f.subtasks ?? []).length > 0) return undefined
+  const at = Date.parse(f.updated ?? '')
+  return Number.isNaN(at) ? undefined : fechaLocal(new Date(at))
+}
+
+/**
  * Una línea de ticket, en el formato que lee `leerTicket` de `parse.ts`:
  * `marca tipo clave prioridad resumen [hechas/total] ↑PADRE +hilos → quién`.
  *
  * `fantasma` es el padre que no está en tu mesa: va con `↑` en el sitio de la
  * marca, y el panel lo pinta apagado y sin `▷`. Un panel de antes de la
  * 1.15.0 no casa esa marca y se salta la línea, sin perder ninguna tuya.
+ *
+ * `~AAAA-MM-DD` es el último movimiento de lo que está en curso (1.37.0), detrás
+ * del `↑PADRE`: ver `movidoDe`.
  *
  * El `[2/4]` y el `↑PADRE` van en la cola y no en una columna nueva por lo
  * mismo: un panel viejo los deja pegados al resumen, pero lee la línea.
@@ -431,9 +452,10 @@ export function lineaDe(
       : `  → ${dueno === undefined ? 'sin asignar' : f.assignee?.displayName?.trim() || 'sin nombre'}`
   const progreso = progresoDe(issue)
   const padre = padreDe(issue)
+  const movido = como.fantasma ? undefined : movidoDe(issue)
   return (
     `${marca} ${emojiDeTipo(issue)} ${issue.key.padEnd(9)} ${prioridadCorta(f.priority?.name).padEnd(4)} ` +
-    `${recortarTexto(f.summary, TITULO_MAX)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}` +
+    `${recortarTexto(f.summary, TITULO_MAX)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}${movido ? `  ~${movido}` : ''}` +
     `${otros.length ? `  +${otros.join(',')}` : ''}${quien}`
   )
 }

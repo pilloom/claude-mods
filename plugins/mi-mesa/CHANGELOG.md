@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.37.0] — 2026-12-12
+
+- **Los tickets estancados lo dicen en su fila**: `12d`, en ámbar, en los que
+  están en curso y llevan una semana o más sin moverse en Jira. Vale también en
+  supervisión. Solo con el generador del mod, y hay que regenerar la mesa con la
+  `↻` para que salga. En los que tienen subtareas no sale: va en ellas.
+
 ## [1.36.0] — 2026-12-12
 
 - **La carrera lleva el mismo fondo azul suave que la cabecera**, y el

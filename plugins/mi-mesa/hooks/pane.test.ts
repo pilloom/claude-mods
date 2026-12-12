@@ -2704,3 +2704,30 @@ test('la fila del ticket lleva su PR, pulsarlo lo abre y sin red se queda (1.35.
   expect(await mirar()).toBe(false)
   await ui.unmount()
 })
+
+test('un ticket en curso parado lleva sus días en la fila, y los botones no se mueven (1.37.0)', async ($, on) => {
+  const largo = 'Un resumen largo que no cabe de ninguna manera en el ancho de este panel y se recorta'
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-12-12, para **X**.',
+    '',
+    '## pagos (2)',
+    '',
+    '```',
+    `▶  ✅ LAN-10    med  ${largo}  ~2026-11-30`,
+    `▶  ✅ LAN-11    med  ${largo}  ~2026-12-11`,
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  expect((await ui.find({ type: 'Text', text: ' 12d' }))?.props).toMatchObject({ color: 'warning' })
+  expect(await ui.findAll({ type: 'Text', text: /^ \d+d$/ })).toHaveLength(1)
+  const ancho = async (clave: string) => {
+    const lineas = await ui.findAll({ type: 'Text', text: new RegExp(clave) })
+    return String(lineas[0]?.text ?? '').length
+  }
+  expect((await ancho('LAN-11')) - (await ancho('LAN-10'))).toBe(4)
+  await ui.unmount()
+})
