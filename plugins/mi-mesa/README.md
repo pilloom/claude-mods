@@ -1321,6 +1321,11 @@ abajo va en **negro**, que es lo que contrasta en un tema claro. **En un tema os
 las dos se verían apagadas**: están en un solo sitio cada una, al final de
 `hooks/register.tsx`, y se cambian por el color del tema que prefieras.
 
+La **cabecera** —del PR a la semana— lleva un azul más suave que el del título
+(desde la 1.32.0). Son dos tonos, `FONDO_CABECERA` en `hooks/register.tsx`: uno
+para los temas claros y otro para los oscuros, porque la letra de encima es la del
+tema. Con `auto` o un tema propio el mod no sabe cuál toca y no pinta ninguno.
+
 ### De quién es cada ticket
 
 Desde la 1.23.0, el color de la línea dice de quién es el ticket y la
@@ -1357,7 +1362,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 250 tests
+claude plugin test .                # 251 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

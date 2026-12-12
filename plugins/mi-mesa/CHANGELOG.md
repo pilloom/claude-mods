@@ -6,6 +6,9 @@
   cuántos checks pasan, fallan o siguen en curso. Pulsarla lo abre en el
   navegador. Se lee con `gh` en segundo plano, así que el panel no lo espera. Sin
   PR, sin `gh` o sin sesión en GitHub, la línea no sale.
+- **Fondo azul suave en la cabecera**, de la línea del PR a la de la semana, para
+  separarla de los tickets. Es claro u oscuro según tu tema; con el tema en
+  `auto` no se pinta.
 
 ## [1.31.0] — 2026-12-11
 

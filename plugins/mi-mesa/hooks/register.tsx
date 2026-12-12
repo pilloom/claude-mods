@@ -180,6 +180,8 @@ const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
 const sesion = atom({ plugin: 'mi-mesa', key: 'sesion' } as const, '')
 /** El PR de la rama actual (1.32.0), para la línea de debajo del título. */
 const pr = atom({ plugin: 'mi-mesa', key: 'pr' } as const, { donde: '', at: 0 } as Pr)
+/** Si el tema de `/config` es claro u oscuro; vacío si no se sabe (`auto`). */
+const tema = atom({ plugin: 'mi-mesa', key: 'tema' } as const, '' as '' | 'claro' | 'oscuro')
 /**
  * Las notas quitadas con la equis que aún se pueden devolver (1.30.0), la
  * última al final. Una lista y no una sola: quitar dos seguidas no puede dejar
@@ -193,6 +195,24 @@ const borradas = atom({ plugin: 'mi-mesa', key: 'borradas' } as const, [] as Bor
  * amarillo, que no se lee.
  */
 const PIE = { franja: '#3A3A3A', apagado: '#A0A0A0', si: '#2F7D3B', no: '#C62F35', clear: '#F5D90A', exit: '#E0E0E0' } as const
+
+/**
+ * El fondo de la cabecera, del PR a la semana (1.32.0): el azul del título, más
+ * bajo. Dos, porque el texto que va encima es el del tema: negro en uno claro y
+ * blanco en uno oscuro. Sin saber cuál es, no se pinta, que siempre se lee.
+ */
+const FONDO_CABECERA = { claro: '#D6EAF5', oscuro: '#17394A' } as const
+
+/** Mira si el tema es claro u oscuro, para el fondo de la cabecera. */
+async function refreshTema($: EngineInterface): Promise<void> {
+  try {
+    const valor = String((await $.config.list()).find(f => f.key === 'theme')?.value ?? '')
+    const es = /light/iu.test(valor) ? 'claro' : /dark/iu.test(valor) ? 'oscuro' : ''
+    if ((await read($, tema)) !== es) await update($, tema, () => es)
+  } catch {
+    // Sin saberlo, la cabecera se queda como estaba.
+  }
+}
 
 /**
  * Hace lo de un botón del pie, solo si la sesión está parada de verdad.
@@ -1792,8 +1812,10 @@ export const register: Register = (on, options) => {
     await refreshPrompts($)
     await refreshSesion($)
     void refreshPr($)
+    void refreshTema($)
     $.clock.every(15_000, async () => {
       void refreshPr($)
+      void refreshTema($)
       await refresh($)
       await refreshNotas($)
       await caducarBorradas($)
@@ -1823,6 +1845,7 @@ export const register: Register = (on, options) => {
     await refreshPrompts($)
     await refreshSesion($)
     void refreshPr($, true)
+    await refreshTema($)
     await openPane($)
     return { text: 'Panel de la mesa abierto.' }
   })
@@ -1973,6 +1996,7 @@ export const register: Register = (on, options) => {
     const leyendo = await read($, abierto)
     const propuesto = await read($, sugerido)
     const { pr: deRama } = await read($, pr)
+    const claridad = await read($, tema)
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
     const total = entera.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
     const cuantos = busca
@@ -2521,6 +2545,13 @@ export const register: Register = (on, options) => {
               </Button>
             ) : null}
           </Box>
+          <Box
+            key="cabecera"
+            flexDirection="column"
+            width={width}
+            flexShrink={0}
+            {...(claridad ? { backgroundColor: FONDO_CABECERA[claridad] } : {})}
+          >
           {/* El PR de la rama (1.32.0): un solo botón con un Text por color, que
               se abre pulsando en cualquier parte de la línea.
               Con el ratón encima van todos en cian: el terminal invierte el
@@ -2672,6 +2703,7 @@ export const register: Register = (on, options) => {
               ))}
             </Box>
           ) : null}
+          </Box>
           {m.error ? (
             <Box key="error-mesa" flexShrink={0}>
               <Text color="red">{recortar(m.error, width)}</Text>

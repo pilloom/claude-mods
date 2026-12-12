@@ -2582,3 +2582,23 @@ test('a gh se le pregunta una vez por minuto, pero la rama se mira en cada ciclo
   await clock.settle()
   expect(gh.consultas).toBe(3)
 })
+
+test('la cabecera lleva el azul que se lee en cada tema, y ninguno si no se sabe (1.32.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  let puesto = 'light-daltonized'
+  on('config.list', async () => ({ value: [{ key: 'theme', value: puesto }] }) as never)
+  const ui = await $.ui.mount(montado(40))
+  const fondo = async () => {
+    await $.command.run({ command: 'mi-mesa', args: '' } as never)
+    await ui.redraw(montado(40).props)
+    return (await ui.find({ type: 'Box', key: 'cabecera' }))?.props?.backgroundColor
+  }
+  expect(await fondo()).toBe('#D6EAF5')
+  puesto = 'dark'
+  expect(await fondo()).toBe('#17394A')
+  puesto = 'auto'
+  expect(await fondo()).toBeUndefined()
+  await ui.unmount()
+})
