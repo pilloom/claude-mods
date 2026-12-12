@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.30.0] — 2026-12-11
+
+- **Una nota quitada con la `×` se puede deshacer.** Durante diez segundos sale en
+  su sitio `Nota quitada · Deshacer`, también si era la única. Si el fichero no
+  cambió, vuelve a quedar como estaba; si cambió, la nota se añade al final.
+- **`▶️` en cada nota**, para enviársela a Claude. Pregunta antes con la nota
+  entera, como el de los tickets, y lo que escribas se le pega al final. La nota
+  se queda en el post-it.
+
 ## [1.29.0] — 2026-12-11
 
 - **El nombre de la sesión, en la barra del título**, entre paréntesis detrás del

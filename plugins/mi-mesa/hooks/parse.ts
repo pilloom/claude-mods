@@ -570,6 +570,34 @@ export function quitarNotaN(text: string, n: number, esperada: string): Quitada 
   }
 }
 
+/** Una nota recién quitada con la equis, con lo que hace falta para devolverla. */
+export type Borrada = {
+  /** La nota, sin viñeta. */
+  nota: string
+  /** Qué número hacía en el post-it: ahí sale el «Deshacer». */
+  n: number
+  /** El fichero antes y después de quitarla. */
+  antes: string
+  despues: string
+  /** Cuándo se quitó, en milisegundos. */
+  at: number
+}
+
+/**
+ * El fichero con la nota quitada otra vez en su sitio (1.30.0).
+ *
+ * Si nadie lo tocó desde entonces vuelve a ser el de antes, letra por letra. Si
+ * cambió no se pisa lo nuevo: la nota se añade al final.
+ */
+export function devolverNota(ahora: string, b: Pick<Borrada, 'nota' | 'antes' | 'despues'>): string {
+  return ahora === b.despues ? b.antes : anadirNota(ahora, b.nota)
+}
+
+/** Lo que el ▶️ de una nota le envía a Claude: la nota sin viñeta, y lo añadido. */
+export function textoDeNota(linea: string, extra = ''): string {
+  return `${linea.trim().replace(VINETA, '')} ${extra.trim()}`.trim()
+}
+
 /**
  * El rótulo de la sección del pulso, que es lo que acota su bloque.
  *

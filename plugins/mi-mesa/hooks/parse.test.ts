@@ -3,6 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import {
   anadirNota,
   barraDeTitulo,
+  devolverNota,
+  textoDeNota,
   nombreDeSesion,
   anchoEnTerminal,
   fraseDeArranque,
@@ -22,6 +24,7 @@ import {
   parseNotas,
   parsePulso,
   quitarNota,
+  quitarNotaN,
   recortar,
   trozosDePulso,
   colorDe,
@@ -1028,4 +1031,19 @@ test('la barra del título mide siempre lo mismo, y quien cede es la sesión (1.
   expect(barraDeTitulo(' MESA', 'plegar las notas', ' ', 14)).toBe(' MESA         ')
   expect(barraDeTitulo(' MESA', 'plegar', ' ', 4)).toBe(' ME…')
   for (let n = 0; n < 40; n++) expect(anchoEnTerminal(barraDeTitulo(' MESA', '✅ plegar 🚀 notas', ' ', n))).toBe(n)
+})
+
+test('devolver una nota deja el fichero como estaba, y no pisa lo escrito después (1.30.0)', () => {
+  const antes = '# Notas\n\n* una\n2. dos\n\ntres\n'
+  const { texto, quitada } = quitarNotaN(antes, 1, '• dos')
+  const b = { nota: quitada ?? '', antes, despues: texto }
+  expect(devolverNota(texto, b)).toBe(antes)
+  expect(devolverNota(`${texto}- nueva\n`, b)).toBe('# Notas\n\n* una\n\ntres\n- nueva\n- dos\n')
+  expect(devolverNota('', b)).toBe('# Notas\n\n- dos\n')
+})
+
+test('lo que se envía de una nota va sin viñeta y con lo añadido detrás (1.30.0)', () => {
+  expect(textoDeNota('• llamar al banco')).toBe('llamar al banco')
+  expect(textoDeNota('• llamar al banco', ' hoy ')).toBe('llamar al banco hoy')
+  expect(textoDeNota('sin viñeta')).toBe('sin viñeta')
 })

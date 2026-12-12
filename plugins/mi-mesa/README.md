@@ -8,10 +8,9 @@ acaba de contestar.
 
 ```
  ▾ NOTAS (2)
-× • Pedir las claves de staging a
-    Marta antes del jueves
-× • El deploy del viernes no va
- MI MESA v1.29.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+× • Pedir las claves de staging a Marta antes del jueves      ▶️
+× • El deploy del viernes no va                               ▶️
+ MI MESA v1.30.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
@@ -1171,9 +1170,19 @@ que se pintó el panel —a mano, desde otra sesión—, la equis **no quita nad
 se relee y se enseña lo que hay, en vez de borrar la de al lado por un
 redibujado tarde.
 
-⚠️ Se quita **en un clic, sin preguntar**, y `NOTAS.md` no guarda historia. Es
-una nota de una línea y preguntar por cada una cansa más de lo que salva, pero
-conviene saberlo.
+Se quita **en un clic, sin preguntar**: es una nota de una línea, y preguntar por
+cada una cansa más de lo que salva. A cambio se puede **deshacer** (desde la
+1.30.0): durante diez segundos sale en su sitio `Nota quitada · Deshacer`. Si
+quitaste varias seguidas, cada pulsación devuelve una, empezando por la última. El
+fichero vuelve a quedar como estaba; si alguien lo tocó mientras, no se pisa y la
+nota se añade al final. ⚠️ Pasado ese rato no hay vuelta atrás: `NOTAS.md` no
+guarda historia. Lo que se quita con `/nota --quitar` o pidiéndolo no lleva
+«Deshacer».
+
+**El `▶️` de cada nota se la envía a Claude** (desde la 1.30.0). Sale el mismo
+diálogo que en un ticket, con la nota entera delante: «Enviar» la manda tal cual,
+lo que escribas se le pega al final, y «Dejarlo» o escape no envían nada. Llega
+como tuya. La nota se queda en el post-it: quítala tú cuando esté hecha.
 
 Tecleando, cuando no quieres gastar un turno del modelo en tres palabras:
 
@@ -1216,7 +1225,7 @@ desinstalar nada.
 ## El reparto de la pantalla
 
 El post-it se queda las filas que necesite —las que ocupen las notas ya
-envueltas al ancho menos la equis, más la del rótulo, y como mucho media altura
+envueltas al ancho menos la equis y el ▶️, más la del rótulo, y como mucho media altura
 del cuerpo—, los botones del pie tres —la suya y una de
 franja encima y otra debajo, que se quitan por debajo de 20 filas—, y lo que
 sobra se reparte **tres cuartos para la mesa y uno para los mensajes**.
@@ -1315,7 +1324,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 233 tests
+claude plugin test .                # 239 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

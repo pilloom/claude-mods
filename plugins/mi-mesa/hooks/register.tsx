@@ -8,6 +8,7 @@ import {
   carreraDe,
   clavesPosibles,
   comandoDe,
+  devolverNota,
   envolver,
   filtrarHilos,
   fraseDeArranque,
@@ -24,7 +25,9 @@ import {
   trozosDePulso,
   trozosDeTicket,
   urlDeTicket,
+  textoDeNota,
 } from './parse'
+import type { Borrada } from './parse'
 import { activos, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
@@ -64,8 +67,13 @@ const EXCLUDE_FILE = '.git/info/exclude'
 const EXCLUDE_LINEA = '/NOTAS.md'
 /** Cuántas notas se pintan como mucho antes de que se diga cuántas quedan. */
 const NOTAS_MAX = 5
-/** Lo que la equis de quitar le come a cada nota: el glifo y su espacio. */
-const MARGEN = 2
+/**
+ * Lo que los botones le comen a cada nota: la equis y su espacio delante, y
+ * detrás un espacio y el ▶️, que es un emoji de dos columnas (1.30.0).
+ */
+const MARGEN = 5
+/** Cuánto tiempo se puede deshacer una nota quitada con la equis. */
+const DESHACER_MS = 10_000
 /** El clip que suena al acabar el turno; es un fichero del propio mod. */
 const SONIDO = 'sounds/listo.wav'
 /** La herramienta del mod, como la nombra el motor y la llama el modelo. */
@@ -160,6 +168,12 @@ const filtro = atom({ plugin: 'mi-mesa', key: 'filtro' } as const, '')
 const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
 /** El nombre de esta sesión (1.29.0), para la barra del título; vacío, sin él. */
 const sesion = atom({ plugin: 'mi-mesa', key: 'sesion' } as const, '')
+/**
+ * Las notas quitadas con la equis que aún se pueden devolver (1.30.0), la
+ * última al final. Una lista y no una sola: quitar dos seguidas no puede dejar
+ * la primera sin vuelta atrás.
+ */
+const borradas = atom({ plugin: 'mi-mesa', key: 'borradas' } as const, [] as Borrada[])
 
 /**
  * Los colores del pie, fondo y letra dichos los dos: con `inverse` la letra era
@@ -1184,6 +1198,8 @@ async function confirmar($: EngineInterface, con: string): Promise<boolean> {
 
 /** La opción del diálogo del ▶️ que envía la frase tal cual. */
 const ARRANCA = 'Arrancar'
+/** Lo mismo para el ▶️ de una nota. */
+const ENVIA = 'Enviar'
 
 /**
  * Abre el ticket en el navegador, con un botón y no con un enlace del terminal.
@@ -1241,6 +1257,30 @@ async function arrancar($: EngineInterface, t: Pick<Ticket, 'key' | 'summary'>):
     await update($, sugerido, () => '')
     await guardarSiguiente($, undefined)
   }
+}
+
+/**
+ * Pregunta y envía una nota del post-it como si la tecleases tú (1.30.0).
+ *
+ * El diálogo es el del ▶️ de un ticket, y la enseña **entera**: lo que llega a
+ * Claude como tuyo es lo que acabas de leer, aunque el fichero lo haya escrito
+ * otro. La nota se queda en el post-it; quitarla cuando esté hecha es cosa tuya.
+ */
+async function enviarNota($: EngineInterface, linea: string): Promise<void> {
+  const frase = textoDeNota(linea)
+  if (!frase) return
+  let dicho: string
+  try {
+    dicho = await $.ui.ask(`¿Enviar a Claude la nota «${frase}»? Para añadirle algo, escríbelo.`, {
+      options: [ENVIA, 'Dejarlo'],
+      header: 'Mi mesa',
+    })
+  } catch {
+    return
+  }
+  const texto = dicho.trim()
+  if (!texto || texto === 'Dejarlo') return
+  await $.prompt.submit({ text: texto === ENVIA ? frase : textoDeNota(linea, texto), asUser: true })
 }
 
 /**
@@ -1412,8 +1452,41 @@ async function nota(
 async function quitarPorNumero($: EngineInterface, n: number, esperada: string): Promise<void> {
   const file = await notasFile($)
   if (!(await dentro($, (await repoOf($)).root, file))) return
-  const { texto, quitada } = quitarNotaN(await leerNotas($, file), n, esperada)
-  if (quitada !== undefined) await $.fs.write(file, texto)
+  const antes = await leerNotas($, file)
+  const { texto, quitada } = quitarNotaN(antes, n, esperada)
+  if (quitada !== undefined) {
+    await $.fs.write(file, texto)
+    // Antes de apuntar el «Deshacer»: si eso fallara, la nota se va igual.
+    await refreshNotas($)
+    const at = await $.clock.now()
+    await update($, borradas, prev => [...prev, { nota: quitada, n, antes, despues: texto, at }])
+    $.clock.after(DESHACER_MS, () => caducarBorradas($))
+    return
+  }
+  await refreshNotas($)
+}
+
+/**
+ * Olvida las notas quitadas hace más de `DESHACER_MS`.
+ *
+ * La llama su temporizador y también el ciclo de 15 s: recargar el mod tira los
+ * temporizadores pero no lo guardado, y el «Deshacer» se quedaría para siempre.
+ */
+async function caducarBorradas($: EngineInterface): Promise<void> {
+  if ((await read($, borradas)).length === 0) return
+  const ahora = await $.clock.now()
+  await update($, borradas, prev => prev.filter(b => ahora - b.at < DESHACER_MS))
+}
+
+/** Devuelve al post-it la última nota quitada: lo que hace el «Deshacer». */
+async function deshacerBorrado($: EngineInterface): Promise<void> {
+  const ultima = (await read($, borradas)).at(-1)
+  if (!ultima) return
+  const file = await notasFile($)
+  if (!(await dentro($, (await repoOf($)).root, file))) return
+  await $.fs.write(file, devolverNota(await leerNotas($, file), ultima))
+  // Después de escribir: si la escritura falla, se puede volver a intentar.
+  await update($, borradas, prev => prev.filter(b => b.at !== ultima.at || b.antes !== ultima.antes))
   await refreshNotas($)
 }
 
@@ -1624,6 +1697,7 @@ export const register: Register = (on, options) => {
     $.clock.every(15_000, async () => {
       await refresh($)
       await refreshNotas($)
+      await caducarBorradas($)
       await refreshPrompts($)
       await refreshSesion($)
     })
@@ -1789,6 +1863,7 @@ export const register: Register = (on, options) => {
     const m = busca ? { ...entera, hilos: filtrarHilos(entera.hilos, busca) } : entera
     const ultimos = await read($, prompts)
     const post = await read($, notas)
+    const quitadas = await read($, borradas)
     const reg = await read($, regen)
     const mirilla = await read($, vista)
     const leyendo = await read($, abierto)
@@ -1847,7 +1922,10 @@ export const register: Register = (on, options) => {
       alto += nota.length
     }
     const restan = post.lines.length - pintadas.length
-    const altoNotas = post.lines.length > 0 ? Math.min(alto, techo) + 1 : 0
+    // La fila del «Deshacer» (1.30.0), en el sitio de la última que se quitó.
+    // Sale aunque fuera la única nota: es cuando más falta hace.
+    const hueca = sinNotas ? undefined : quitadas.at(-1)
+    const altoNotas = post.lines.length > 0 || hueca ? Math.min(alto, techo) + 1 + (hueca ? 1 : 0) : 0
     // Los botones llevan una fila de su franja encima y otra debajo, salvo en
     // un panel bajo, donde esas dos las necesita más la mesa.
     const aire = rows === 0 || rows >= 20 ? 1 : 0
@@ -2172,6 +2250,25 @@ export const register: Register = (on, options) => {
       ) : (
         <Text key={`${clave}-apagado`} color={PIE.apagado} backgroundColor={PIE.franja}>{` ${rotulo} `}</Text>
       )
+    /** Las notas, con la fila del «Deshacer» donde estaba la que se quitó. */
+    const conHueco = (filasDeNotas: RenderElement[]): RenderElement[] => {
+      if (!hueca) return filasDeNotas
+      const fila = (
+        <Box key="deshacer-nota" flexDirection="row" flexShrink={0}>
+          <Text dimColor>{'  Nota quitada · '}</Text>
+          <Button
+            key="deshacer"
+            plain
+            label="Deshacer"
+            hover={{ underline: true }}
+            onPress={() => {
+              void deshacerBorrado($).catch(() => {})
+            }}
+          />
+        </Box>
+      )
+      return [...filasDeNotas.slice(0, hueca.n), fila, ...filasDeNotas.slice(hueca.n)]
+    }
     // `consent`: la respuesta es de quien pulsa, y el turno cuenta como suyo.
     const responder = (text: string) => () =>
       $.prompt.submit({ text, asUser: true, consent: `Pulsó «${text}» en el panel Mi mesa` })
@@ -2221,7 +2318,7 @@ export const register: Register = (on, options) => {
                 </Text>
               </Button>
             </Box>
-            {pintadas.map((nota, i) => (
+            {conHueco(pintadas.map((nota, i) => (
               // La fila entera es el ámbito del hover: la equis se enciende
               // apuntando a cualquier parte de la nota y no solo al glifo, que
               // en un terminal es un blanco de un carácter.
@@ -2240,15 +2337,27 @@ export const register: Register = (on, options) => {
                   }}
                 />
                 <Text> </Text>
-                <Box flexDirection="column">
+                <Box flexDirection="column" width={Math.max(10, width - MARGEN)}>
                   {nota.map((l, j) => (
                     <Text key={`fila-${j}`} bold color="warning">
                       {l}
                     </Text>
                   ))}
                 </Box>
+                <Text> </Text>
+                <Button
+                  key={`enviar-${i}`}
+                  plain
+                  label="Enviar la nota a Claude"
+                  hover={{ bold: true }}
+                  onPress={() => {
+                    void enviarNota($, post.lines[i] ?? '').catch(() => {})
+                  }}
+                >
+                  <Text>▶️</Text>
+                </Button>
               </Box>
-            ))}
+            )))}
           </Box>
         ) : null}
         <Box flexDirection="column" height={arriba} overflow="hidden" flexShrink={0}>

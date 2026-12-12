@@ -469,11 +469,11 @@ test('una nota larga se enseña entera, en varias filas y no recortada', async (
     props: { bodyColumns: 30, scroll: { offset: 0, bodyRows: 40 } } as never,
     requestId: 'mi-mesa',
   })
-  // Las filas son del ancho del cuerpo menos la equis de quitar y su espacio.
+  // Las filas son del ancho del cuerpo menos la equis, el ▶️ y sus dos espacios.
   expect(await ui.find({ type: 'Text', text: '• pedir las claves de' })).toBeDefined()
   // Lo que antes se perdía detrás del «…», sangrado bajo el texto de arriba.
-  expect(await ui.find({ type: 'Text', text: '  staging a Marta antes del' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: '  jueves' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  staging a Marta antes' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  del jueves' })).toBeDefined()
   // Ninguna nota acaba en «…»; la mesa sí recorta, y eso se queda como está.
   expect(await ui.find({ type: 'Text', text: /^• .*…/u })).toBeUndefined()
   await ui.unmount()
@@ -500,7 +500,7 @@ test('con notas largas el post-it se para a la mitad y cuenta las que no caben',
   // cinco del tope: no se pinta a medias, se cuenta. Y la mesa no se queda
   // sin sitio debajo.
   expect(await ui.find({ type: 'Text', text: /^ ▾ NOTAS \(3\) · \+2 +$/u })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: '  jueves' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  del jueves' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /revisar el contrato/u })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /llamar al banco/u })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /MI MESA/u })).toBeDefined()
@@ -2312,5 +2312,80 @@ test('la barra del título lleva el nombre de la sesión entre paréntesis, y lo
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   await ui.redraw(montado(40).props)
   expect(await ui.find({ type: 'Text', text: /BACKEND_LANZADERA \(otro nombre\) +$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('la nota quitada se puede deshacer, también si era la única, y vuelve a su sitio (1.30.0)', async ($, on) => {
+  const antes = '# Notas\n\n- una\n- dos\n'
+  const disco = ficheros(on, ROOT, MD, antes)
+  sinGit(on)
+  abre(on)
+  mock.clock(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  const { props } = montado(40)
+  expect(await ui.find({ type: 'Button', key: 'deshacer' })).toBeUndefined()
+  await ui.press({ key: 'quitar-0' })
+  await ui.redraw(props)
+  await ui.press({ key: 'quitar-0' })
+  await ui.redraw(props)
+  expect(disco.get(NOTAS_FILE)).toBe('# Notas\n\n')
+  expect(await ui.find({ type: 'Text', text: /^ ▾ NOTAS \(0\) +$/u })).toBeDefined()
+  // Dos seguidas: cada pulsación devuelve una, la última primero.
+  await ui.press({ key: 'deshacer' })
+  await ui.redraw(props)
+  expect(disco.get(NOTAS_FILE)).toBe('# Notas\n\n- dos\n')
+  await ui.press({ key: 'deshacer' })
+  await ui.redraw(props)
+  expect(disco.get(NOTAS_FILE)).toBe(antes)
+  expect(await ui.find({ type: 'Text', text: '• una' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'deshacer' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('el Deshacer se va solo a los diez segundos (1.30.0)', async ($, on) => {
+  ficheros(on, ROOT, MD, '- una\n')
+  sinGit(on)
+  abre(on)
+  const clock = mock.clock(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  await ui.press({ key: 'quitar-0' })
+  await clock.advance(9_000)
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Button', key: 'deshacer' })).toBeDefined()
+  await clock.advance(1_000)
+  await clock.settle()
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Button', key: 'deshacer' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /NOTAS/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('el ▶️ de una nota la envía entera tras confirmarlo, y la nota se queda (1.30.0)', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD, '- una\n- llamar al banco\n')
+  sinGit(on)
+  abre(on)
+  const preguntas = contesta(on, 'antes del jueves')
+  const lista = enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  await ui.press({ key: 'enviar-1' })
+  expect(preguntas).toEqual(['¿Enviar a Claude la nota «llamar al banco»? Para añadirle algo, escríbelo.'])
+  expect(lista).toEqual([{ text: 'llamar al banco antes del jueves', asUser: true }])
+  expect(disco.get(NOTAS_FILE)).toBe('- una\n- llamar al banco\n')
+  await ui.unmount()
+})
+
+test('el ▶️ de una nota no envía nada con Dejarlo (1.30.0)', async ($, on) => {
+  ficheros(on, ROOT, MD, '- una\n')
+  sinGit(on)
+  abre(on)
+  contesta(on, 'Dejarlo')
+  const lista = enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  await ui.press({ key: 'enviar-0' })
+  expect(lista).toEqual([])
   await ui.unmount()
 })
