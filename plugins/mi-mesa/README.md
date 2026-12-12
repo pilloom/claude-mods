@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.33.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.34.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
@@ -1056,6 +1056,18 @@ Sin PR, con el HEAD suelto, sin `gh` o sin sesión en GitHub **no hay línea**, 
 hueco, ni error. Si la red falla se queda lo último que se leyó de esa rama, que
 puede estar atrasado.
 
+## El ticket en el que estás
+
+Si el nombre de la rama lleva la clave de un ticket de tu mesa, su fila sale en
+negritas sobre fondo verde (desde la 1.34.0). Vale en cualquier sitio de la rama
+y en minúsculas: `LAN-2754-login`, `feat/lan-2754_login`. Si lleva varias, se
+resalta la primera.
+
+Se mira con `git`, cada 15 s y al acabar cada turno, sin red y sin que haga falta
+un PR. En `main`, o en una rama sin clave, no se resalta nada. La mesa no se
+desplaza sola hasta la fila: si queda fuera de la vista, búscala con la rueda o
+con `🔍`.
+
 ## Buscar un ticket
 
 Debajo del título hay una casilla, `🔍 Buscar` (desde la 1.25.0), siempre a
@@ -1330,6 +1342,10 @@ La **cabecera** —del PR a la semana— lleva un azul más suave que el del tí
 para los temas claros y otro para los oscuros, porque la letra de encima es la del
 tema. Con `auto` o un tema propio el mod no sabe cuál toca y no pinta ninguno.
 
+La **fila del ticket de la rama** (desde la 1.34.0) va en negro sobre verde claro,
+`FILA_ACTUAL` en `hooks/register.tsx`, con los dos colores dichos para que se lea
+en cualquier tema. Mientras está resaltada no lleva el color de su dueño.
+
 ### De quién es cada ticket
 
 Desde la 1.23.0, el color de la línea dice de quién es el ticket y la
@@ -1366,7 +1382,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 252 tests
+claude plugin test .                # 254 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

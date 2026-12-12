@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.34.0] — 2026-12-12
+
+- **El ticket en el que estás, resaltado en la mesa**: si la rama lleva su clave
+  (`LAN-2754-login`, `feat/lan-2754`), su fila sale en negritas sobre fondo
+  verde. Cambia sola con la rama, en 15 s como mucho, y no necesita `gh` ni PR.
+
 ## [1.33.0] — 2026-12-12
 
 - **`Explicar de qué va`, en el diálogo del `▶️`** de cada ticket: le pide a

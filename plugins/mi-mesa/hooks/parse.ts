@@ -835,6 +835,25 @@ export function tonoDeTicket(t: Pick<Ticket, 'mark' | 'contexto' | 'owner'>): { 
   return { color: enCurso ? c.pleno : c.tenue }
 }
 
+/**
+ * El ticket de la mesa en el que se está trabajando, por el nombre de la rama
+ * (1.34.0): `LAN-2754-login` o `feat/lan-2754_login` son LAN-2754.
+ *
+ * Se buscan las claves **de la mesa** y no cualquier cosa con forma de clave:
+ * `utf-8` o `release-2` también la tienen. Enteras por los dos lados, para que
+ * LAN-27 no case con LAN-2754. Si la rama nombra varias, vale la primera.
+ */
+export function claveDeRama(rama: string, claves: readonly string[]): string | undefined {
+  const texto = rama.toUpperCase()
+  let mejor: { clave: string; en: number } | undefined
+  for (const clave of claves) {
+    if (!CLAVE.test(clave)) continue
+    const en = texto.search(new RegExp(`(?<![A-Z0-9])${clave}(?![0-9])`, 'u'))
+    if (en >= 0 && (!mejor || en < mejor.en)) mejor = { clave, en }
+  }
+  return mejor?.clave
+}
+
 /** ¿Es tu dorsal? El guion lo marca con `Tú` en `nombres`. */
 export function esTuNombre(nombre: string | undefined): boolean {
   return nombre !== undefined && /^t[uú]$/iu.test(nombre.trim())

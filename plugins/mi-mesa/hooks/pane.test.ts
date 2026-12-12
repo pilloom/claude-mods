@@ -2622,3 +2622,26 @@ test('la cabecera lleva el azul que se lee en cada tema, y ninguno si no se sabe
   expect(await fondo()).toBeUndefined()
   await ui.unmount()
 })
+
+test('la fila del ticket de la rama va resaltada, y cambia con la rama (1.34.0)', async ($, on) => {
+  ficheros(on, ROOT, `> Jira: https://acme.atlassian.net\n\n${MD}`)
+  abre(on)
+  const clock = mock.clock(on)
+  const gh = conGh(on)
+  // Sin PR ni red: el resaltado solo necesita la rama.
+  gh.vista = { exitCode: 1, stdout: '', stderr: 'error connecting to api.github.com' }
+  const ui = await $.ui.mount(montado(40))
+  const fondos = async (rama: string) => {
+    gh.rama = rama
+    await $.command.run({ command: 'mi-mesa', args: '' } as never)
+    await clock.settle()
+    await ui.redraw(montado(40).props)
+    const de = async (key: string) => (await ui.find({ type: 'Box', key }))?.props?.backgroundColor
+    return [await de('LAN-2669'), await de('LAN-2678')]
+  }
+  expect(await fondos('feat/lan-2669-tokens')).toEqual(['#BFE3C0', undefined])
+  expect((await ui.find({ type: 'Text', text: /LAN-2669/ }))?.props).toMatchObject({ color: '#000000', bold: true })
+  expect(await fondos('LAN-2678')).toEqual([undefined, '#BFE3C0'])
+  expect(await fondos('main')).toEqual([undefined, undefined])
+  await ui.unmount()
+})
