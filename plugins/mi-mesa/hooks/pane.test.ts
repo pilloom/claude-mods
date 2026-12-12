@@ -2481,6 +2481,7 @@ function conGh(on: On) {
     rama: 'una-rama',
     vista: { exitCode: 0, stdout: JSON.stringify({ number: 43, state: 'OPEN', isDraft: false, url: URL_PR }), stderr: '' },
     checks: { exitCode: 0, stdout: '[{"bucket":"pass"},{"bucket":"fail"}]', stderr: '' },
+    lista: { exitCode: 0, stdout: '[]', stderr: '' },
     consultas: 0,
     abiertos: [] as string[][],
     /** Lo que tarda la red: gh no contesta hasta que se cumpla. */
@@ -2491,7 +2492,7 @@ function conGh(on: On) {
     if (e.argv.includes('symbolic-ref')) return { value: { ...value, exitCode: 0, stdout: `${gh.rama}\n` } }
     if (e.argv[0] === 'gh') {
       if (e.argv[2] === 'view') gh.consultas++
-      const contesta = e.argv[2] === 'view' ? gh.vista : gh.checks
+      const contesta = e.argv[2] === 'view' ? gh.vista : e.argv[2] === 'list' ? gh.lista : gh.checks
       await gh.espera
       return { value: { ...value, ...contesta } }
     }
@@ -2643,5 +2644,35 @@ test('la fila del ticket de la rama va resaltada, y cambia con la rama (1.34.0)'
   expect((await ui.find({ type: 'Text', text: /LAN-2669/ }))?.props).toMatchObject({ color: '#000000', bold: true })
   expect(await fondos('LAN-2678')).toEqual([undefined, '#BFE3C0'])
   expect(await fondos('main')).toEqual([undefined, undefined])
+  await ui.unmount()
+})
+
+test('la fila del ticket lleva su PR, pulsarlo lo abre y sin red se queda (1.35.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  abre(on)
+  sistema(on, 'Darwin', '24.1.0')
+  const clock = mock.clock(on)
+  const gh = conGh(on)
+  const url = 'https://github.com/x/y/pull/50'
+  const checks = [{ nombre: 'CI/tests', desde: '2026-12-12T10:00:00Z', fin: 'FAILURE' }]
+  gh.lista.stdout = JSON.stringify([{ number: 50, url, headRefName: 'lan-2669-tokens', title: '', isDraft: false, reviewDecision: '', checks }])
+  const ui = await $.ui.mount(montado(40))
+  const mirar = async () => {
+    await $.command.run({ command: 'mi-mesa', args: '' } as never)
+    await clock.settle()
+    await ui.redraw(montado(40).props)
+    return (await ui.find({ type: 'Button', key: 'pr-LAN-2669' })) !== undefined
+  }
+  expect(await mirar()).toBe(true)
+  expect((await ui.find({ type: 'Text', text: 'PR✗' }))?.props).toMatchObject({ color: 'error' })
+  expect(await ui.find({ type: 'Button', key: 'pr-LAN-2678' })).toBeUndefined()
+  await ui.press({ key: 'pr-LAN-2669' })
+  await clock.settle()
+  expect(gh.abiertos).toEqual([['open', url]])
+  // Sin red no se sabe nada nuevo; con la lista vacía, es que se cerró.
+  gh.lista = { exitCode: 1, stdout: '', stderr: 'error connecting to api.github.com' }
+  expect(await mirar()).toBe(true)
+  gh.lista = { exitCode: 0, stdout: '[]', stderr: '' }
+  expect(await mirar()).toBe(false)
   await ui.unmount()
 })

@@ -10,6 +10,8 @@ import {
   fraseDeArranque,
   leerChecks,
   leerPr,
+  leerPrs,
+  prPorTicket,
   trozosDePr,
   jiraDeCabecera,
   ordenesParaAbrir,
@@ -1118,4 +1120,40 @@ test('el ticket de la rama sale de su nombre, y solo si está en la mesa (1.34.0
   expect(claveDeRama('PLAN-27', claves)).toBeUndefined()
   expect(claveDeRama('main', claves)).toBeUndefined()
   expect(claveDeRama('', claves)).toBeUndefined()
+})
+
+test('los PR abiertos: el estado que más urge, y de un check repetido la última vuelta (1.35.0)', () => {
+  const de = (o: object, ...checks: object[]) =>
+    leerPrs(JSON.stringify([{ number: 7, url: 'https://x.test/7', headRefName: 'r', title: 't', isDraft: false, reviewDecision: '', checks, ...o }]))?.[0]?.estado
+  const c = (fin: string, nombre = 'CI/a', desde = '2026-12-12T10:00:00Z') => ({ nombre, desde, fin })
+  expect(de({})).toBe('nada')
+  expect(de({}, c('SUCCESS'), c('SKIPPED', 'CI/b'))).toBe('pasa')
+  expect(de({}, c('SUCCESS'), c('', 'CI/b'))).toBe('corre')
+  expect(de({}, c(''), c('CANCELLED', 'CI/b'))).toBe('falla')
+  expect(de({ reviewDecision: 'CHANGES_REQUESTED' }, c('SUCCESS'))).toBe('cambios')
+  expect(de({ reviewDecision: 'CHANGES_REQUESTED' }, c('FAILURE'))).toBe('falla')
+  expect(de({ isDraft: true }, c('SUCCESS'))).toBe('borrador')
+  // Relanzado: vale la vuelta nueva, venga en el orden que venga o esté en cola.
+  expect(de({}, c('SUCCESS', 'CI/a', '2026-12-12T11:00:00Z'), c('FAILURE'))).toBe('pasa')
+  expect(de({}, c('', 'CI/a', '0001-01-01T00:00:00Z'), c('FAILURE'))).toBe('corre')
+  // No entenderlo no es no tener ninguno.
+  expect(leerPrs('')).toBeUndefined()
+  expect(leerPrs('{}')).toBeUndefined()
+  expect(leerPrs('[]')).toEqual([])
+  expect(de({ url: 'file:///etc/passwd' })).toBeUndefined()
+})
+
+test('cada PR va a su ticket por la rama o por el título, y con varios manda el que urge (1.35.0)', () => {
+  const pr = (numero: number, rama: string, titulo: string, estado: 'pasa' | 'falla' | 'borrador') =>
+    ({ numero, url: `https://x.test/${numero}`, rama, titulo, estado })
+  const de = prPorTicket(
+    [
+      pr(1, 'LAN-27-a', 'LAN-2754: otra cosa', 'pasa'),
+      pr(2, 'arreglo', 'fix(LAN-2754): tokens', 'borrador'),
+      pr(3, 'lan-27-b', '', 'falla'),
+      pr(4, 'main', 'sin clave', 'falla'),
+    ],
+    ['LAN-27', 'LAN-2754'],
+  )
+  expect([...de].map(([clave, p]) => [clave, p.numero])).toEqual([['LAN-27', 3], ['LAN-2754', 2]])
 })

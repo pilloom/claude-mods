@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.0] — 2026-12-12
+
+- **El PR de cada ticket, en su fila**: `PR✓`, `PR✗`, `PR!` con cambios pedidos,
+  `PR●` con checks en curso, `PR·` en borrador y `PR` a secas sin checks. Pulsarlo
+  lo abre. Salen los PR abiertos que llevan la clave en la rama o en el título, de
+  quien sean. Necesita `gh`, como la línea del PR de la rama.
+
 ## [1.34.0] — 2026-12-12
 
 - **El ticket en el que estás, resaltado en la mesa**: si la rama lleva su clave
