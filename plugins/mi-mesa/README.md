@@ -7,7 +7,7 @@ Un panel con **tu mesa de trabajo** —los tickets abiertos agrupados por hilo y
 acaba de contestar.
 
 ```
- NOTAS
+ ▾ NOTAS (2)
 × • Pedir las claves de staging a
     Marta antes del jueves
 × • El deploy del viernes no va
@@ -1096,7 +1096,7 @@ es un clon, simplemente no se apunta nada y el post-it sigue funcionando.
 ⚠️ `exclude` **no desversiona** lo ya versionado: en un repositorio donde
 alguien commiteó `NOTAS.md` antes, el fichero sigue dentro y sus recordatorios
 salen en el siguiente PR. De ahí solo se sale a mano, así que el rótulo lo dice
-con la orden escrita —` NOTAS · SE SUBE A GIT: git rm --cached NOTAS.md `—
+con la orden escrita —` ▾ NOTAS (2) · SE SUBE A GIT: git rm --cached NOTAS.md `—
 hasta que se haga.
 
 La sección **solo existe cuando hay notas**: sin fichero, o con un fichero que
@@ -1115,9 +1115,14 @@ lo que el panel ahorra.
 
 Caben **cinco notas**, y como mucho **media altura del cuerpo**: con notas
 largas el post-it se para ahí para no quedarse con el panel. La que no entra
-entera no se pinta a medias; el rótulo dice cuántas quedan (` NOTAS · +2 `) y el
+entera no se pinta a medias; el rótulo dice cuántas quedan (` ▾ NOTAS (7) · +2 `) y el
 fichero se abre para verlas. Una nota sola más larga que ese tope se pinta
 igual: dejar el post-it en blanco teniendo algo escrito es peor.
+
+**Pulsar el rótulo las pliega** (desde la 1.28.0): queda solo
+` ▸ NOTAS (7) `, con el aviso de git si toca, y otra pulsación las devuelve. Se
+recuerda entre sesiones, vale para todos tus repos y va aparte del plegado de
+los mensajes. Añadir una nota estando plegadas no las abre: sube la cuenta.
 
 Es **un** post-it, no un tablero: la idea es la nota de encima de la mesa, lo
 que no quieres que se te pase esta semana. Para más de eso está la mesa.
@@ -1251,7 +1256,7 @@ fichero haya cambiado, no toca la ventana.
 ## Colores
 
 El rótulo del post-it va **negro sobre amarillo**, con los dos colores dichos y
-no con `inverse`: `inverse` pinta el texto del color del **fondo** del tema, que
+no con `inverse` a secas: sin fondo dicho, pinta el texto del color del **fondo** del tema, que
 en un tema claro es blanco, y blanco sobre amarillo no se lee. Negro sobre
 amarillo es el contraste del post-it de verdad, y el mismo en los dos temas.
 
@@ -1302,7 +1307,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 228 tests
+claude plugin test .                # 230 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
