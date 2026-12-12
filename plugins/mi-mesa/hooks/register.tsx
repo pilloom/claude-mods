@@ -2522,14 +2522,15 @@ export const register: Register = (on, options) => {
             ) : null}
           </Box>
           {/* El PR de la rama (1.32.0): un solo botón con un Text por color, que
-              se abre pulsando en cualquier parte de la línea. */}
+              se abre pulsando en cualquier parte de la línea.
+              Con el ratón encima van todos en cian: el terminal invierte el
+              botón trozo a trozo, y con sus colores salía a parches. */}
           {deRama ? (
             <Box key="pr" flexDirection="row" flexShrink={0}>
               <Button
                 key="abrir-pr"
                 plain
                 label={`Abrir el PR #${deRama.numero}`}
-                hover={{ underline: true }}
                 onPress={press => {
                   void abrirTicket($, deRama.url, press.surface).catch(() => {})
                 }}
@@ -2537,6 +2538,7 @@ export const register: Register = (on, options) => {
                 {trozosDePr(deRama, width).map((t, i) => (
                   <Text
                     key={`pr-${i}`}
+                    hover={{ scope: 'pr', color: 'cyan', dimColor: false }}
                     {...(t.tono === 'apagado' ? { dimColor: true } : t.tono === 'nada' ? {} : { color: COLOR_PR[t.tono] })}
                   >
                     {t.text}
