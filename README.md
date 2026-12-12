@@ -21,8 +21,6 @@ abras después.
 comando contesta que no está disponible ahí. Un mod instalado desde el terminal
 en el ámbito user sí carga en esa sesión local, y dibuja igual.
 
-El repositorio es privado: hace falta que tu `git` tenga acceso a `pilloom`.
-
 ## Los mods
 
 | Mod | Qué hace |
