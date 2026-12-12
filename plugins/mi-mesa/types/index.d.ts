@@ -23,6 +23,8 @@ export type Ticket = {
   padre?: string
   /** Sus subtareas, hechas de cuántas (`[2/4]` en la mesa). */
   progreso?: { hechas: number; total: number }
+  /** El día de su último movimiento, si está en curso (`~2026-11-30` en la mesa, desde la 1.37.0). */
+  movido?: string
   /**
    * Un padre que **no** está en tu mesa, escrito solo para que sus subtareas
    * tengan contexto (marca `↑`). No cuenta como ticket y no se arranca.

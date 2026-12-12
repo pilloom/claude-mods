@@ -105,14 +105,17 @@ const THREADS_SUELTO = /\s+(\+\S.*)$/u
  */
 const PADRE = /\s{2,}↑([A-Z][A-Z0-9_]*-\d+)$/u
 
+/** Cuándo se movió por última vez, si está en curso: `~2026-11-30` (desde la 1.37.0). */
+const MOVIDO = /\s{2,}~(\d{4}-\d{2}-\d{2})$/u
+
 /** Cuántas de sus subtareas están hechas: `[2/4]` (desde la 1.15.0). */
 const PROGRESO = /\s{2,}\[(\d+)\/(\d+)\]$/u
 
 /**
  * Separa de la cola de la línea lo que no es el resumen, de derecha a
- * izquierda: `resumen [hechas/total] ↑PADRE +hilos → quién`.
+ * izquierda: `resumen [hechas/total] ↑PADRE ~movido +hilos → quién`.
  */
-function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso'> {
+function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso' | 'movido'> {
   let resto = cola
   // El formato de un solo espacio solo en la línea que no trae ninguna columna
   // con dos: si los hay, la línea es de las nuevas, y un `+` o un `→` tras un
@@ -124,6 +127,8 @@ function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'ow
   const conHilos = THREADS.test(resto) || !vieja ? THREADS : THREADS_SUELTO
   const otherThreads = conHilos.exec(resto)?.[1]?.trim() ?? ''
   if (otherThreads) resto = resto.replace(conHilos, '')
+  const movido = MOVIDO.exec(resto)?.[1]
+  if (movido !== undefined) resto = resto.replace(MOVIDO, '')
   const padre = PADRE.exec(resto)?.[1]
   if (padre !== undefined) resto = resto.replace(PADRE, '')
   const p = PROGRESO.exec(resto)
@@ -136,6 +141,7 @@ function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'ow
     ...(owner === undefined ? {} : { owner }),
     ...(padre === undefined ? {} : { padre }),
     ...(progreso && progreso.total > 0 ? { progreso } : {}),
+    ...(movido === undefined ? {} : { movido }),
   }
 }
 
@@ -852,6 +858,22 @@ export function claveDeRama(rama: string, claves: readonly string[]): string | u
     if (en >= 0 && (!mejor || en < mejor.en)) mejor = { clave, en }
   }
   return mejor?.clave
+}
+
+/** Desde cuántos días sin moverse se avisa: una semana, para que no salte un puente. */
+export const DIAS_ESTANCADO = 7
+
+/**
+ * Los días que lleva parado un ticket en curso (1.37.0), si ya son para avisar.
+ *
+ * 🔑 Se cuentan hasta el día en que **se generó la mesa** y no hasta hoy: de lo
+ * que pasó después el fichero no sabe nada, y con una mesa de hace dos semanas
+ * saldría parado todo, también lo que se movió ayer.
+ */
+export function diasParado(t: Pick<Ticket, 'movido'>, generada: string): number | undefined {
+  const dia = (s: string | undefined) => Date.parse(`${/^\d{4}-\d{2}-\d{2}/u.exec(s ?? '')?.[0] ?? ''}T00:00:00Z`)
+  const dias = Math.round((dia(generada) - dia(t.movido)) / 86_400_000)
+  return dias >= DIAS_ESTANCADO ? dias : undefined
 }
 
 /** ¿Es tu dorsal? El guion lo marca con `Tú` en `nombres`. */

@@ -19,6 +19,7 @@ import {
   urlDeTicket,
   carreraDe,
   claveDeRama,
+  diasParado,
   comandoDe,
   inicialesDe,
   envolver,
@@ -1156,4 +1157,12 @@ test('cada PR va a su ticket por la rama o por el título, y con varios manda el
     ['LAN-27', 'LAN-2754'],
   )
   expect([...de].map(([clave, p]) => [clave, p.numero])).toEqual([['LAN-27', 3], ['LAN-2754', 2]])
+})
+
+test('los días parado se cuentan hasta que se generó la mesa, y desde una semana (1.37.0)', () => {
+  expect(diasParado({ movido: '2026-11-30' }, '2026-12-12')).toBe(12)
+  expect(diasParado({ movido: '2026-12-05' }, '2026-12-12 10:30')).toBe(7)
+  expect(diasParado({ movido: '2026-12-06' }, '2026-12-12')).toBeUndefined()
+  expect(diasParado({}, '2026-12-12')).toBeUndefined()
+  expect(diasParado({ movido: '2026-11-30' }, '?')).toBeUndefined()
 })

@@ -505,3 +505,22 @@ test('con la etiqueta, las subtareas sin ella llegan por su padre (1.20.1)', asy
   expect(m.hilos.map(h => [h.title, h.tickets.map(t => t.key)])).toEqual([['pagos (3)', ['IB-10', 'IB-12', 'IB-11']]])
   expect(m.pulso).toMatchObject({ meta: 2 })
 })
+
+test('lo que está en curso lleva su último movimiento, y el panel lo lee (1.37.0)', () => {
+  const t = i('A-1', ['pagos', 'login'], 'Task', '2026-11-10T12:00:00Z')
+  const linea = () => lineaDe(t, 'pagos', 'yo', [])
+  // Sin empezar no está parado: está en la cola.
+  expect(linea()).not.toContain('~')
+  t.fields.status = { statusCategory: { key: 'indeterminate' } }
+  t.fields.assignee = { accountId: 'm', displayName: 'Marta' }
+  expect(linea()).toContain('A-1  ~2026-11-10  +login  → Marta')
+  const leido = parseMesa(`## pagos (1)\n\n\`\`\`\n${linea()}\n\`\`\`\n`, 1).hilos[0]?.tickets[0]
+  expect(leido).toMatchObject({ summary: 'A-1', movido: '2026-11-10', otherThreads: '+login', owner: 'Marta' })
+  // Un padre ajeno es contexto, y una historia se mueve por sus subtareas.
+  expect(lineaDe(t, 'pagos', 'yo', [], { fantasma: true })).not.toContain('~')
+  t.fields.subtasks = [{ key: 'A-2' }]
+  expect(linea()).not.toContain('~')
+  t.fields.subtasks = []
+  t.fields.updated = 'ayer'
+  expect(linea()).not.toContain('~')
+})
