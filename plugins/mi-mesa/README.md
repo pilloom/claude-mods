@@ -1256,7 +1256,7 @@ fichero haya cambiado, no toca la ventana.
 ## Colores
 
 El rótulo del post-it va **negro sobre amarillo**, con los dos colores dichos y
-no con `inverse`: `inverse` pinta el texto del color del **fondo** del tema, que
+no con `inverse` a secas: sin fondo dicho, pinta el texto del color del **fondo** del tema, que
 en un tema claro es blanco, y blanco sobre amarillo no se lee. Negro sobre
 amarillo es el contraste del post-it de verdad, y el mismo en los dos temas.
 

@@ -2147,7 +2147,7 @@ export const register: Register = (on, options) => {
             alguien commiteó antes, y lo que hay dentro son notas de una
             persona. Lleva la orden escrita para no tener que ir a buscarla.
             El rótulo es negro sobre amarillo, los dos colores dichos, y no
-            `inverse` sobre amarillo: `inverse` pinta el texto del color del
+            `inverse` sobre amarillo a secas: sin fondo dicho, pinta el texto del color del
             FONDO del tema, que en un tema claro es blanco, y blanco sobre
             amarillo no se lee. Negro sobre amarillo es el contraste del
             post-it de verdad, y el mismo en tema claro y en oscuro.
@@ -2160,19 +2160,22 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column" height={altoNotas} overflow="hidden" flexShrink={0}>
             {/* El rótulo entero es el botón que lo pliega (1.28.0), como el de
                 los mensajes. Plegado sigue diciendo cuántas notas hay y, si
-                toca, que se suben a git: ese aviso no se puede esconder. El
-                hover subraya y no cambia el color, que ya va sobre amarillo. */}
+                toca, que se suben a git: ese aviso no se puede esconder. Bajo el
+                ratón el terminal invierte el texto de un botón, y negro sobre
+                amarillo se volvía una fila negra. Por eso va ya invertido, con
+                los colores al revés: se ve igual y el ratón no lo cambia, como
+                el rótulo de los mensajes. */}
             <Box key="rotulo-notas" flexDirection="row" flexShrink={0}>
               <Button
                 key="plegar-notas"
                 plain
                 label={sinNotas ? 'Mostrar las notas' : 'Ocultar las notas'}
-                hover={{ underline: true }}
+                hover={{ color: 'yellow' }}
                 onPress={() => {
                   void plegarNotas($, !sinNotas).catch(() => {})
                 }}
               >
-                <Text bold color="black" backgroundColor="yellow">
+                <Text bold inverse color="yellow" backgroundColor="black">
                   {recortar(
                     ` ${sinNotas ? '▸' : '▾'} NOTAS (${post.lines.length})${restan > 0 && !sinNotas ? ` · +${restan}` : ''}${post.enGit ? ' · SE SUBE A GIT: git rm --cached NOTAS.md' : ''} `,
                     width,
