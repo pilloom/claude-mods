@@ -4,6 +4,7 @@ import type { EngineInterface, Register, RenderElement, RenderSurface } from 'cl
 import type { Mesa, Notas, Prompt, Regen, Ticket } from '../types'
 import {
   anadirNota,
+  barraDeTitulo,
   carreraDe,
   clavesPosibles,
   comandoDe,
@@ -11,6 +12,7 @@ import {
   filtrarHilos,
   fraseDeArranque,
   GUIONES,
+  nombreDeSesion,
   ordenesParaAbrir,
   parseHistory,
   parseMesa,
@@ -156,6 +158,8 @@ const filtro = atom({ plugin: 'mi-mesa', key: 'filtro' } as const, '')
  * contestando a una pregunta que nadie había leído todavía.
  */
 const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
+/** El nombre de esta sesión (1.29.0), para la barra del título; vacío, sin él. */
+const sesion = atom({ plugin: 'mi-mesa', key: 'sesion' } as const, '')
 
 /**
  * Los colores del pie, fondo y letra dichos los dos: con `inverse` la letra era
@@ -1442,6 +1446,33 @@ async function refreshPrompts($: EngineInterface): Promise<void> {
   }
 }
 
+/**
+ * Relee el nombre de esta sesión (1.29.0): el de `/rename` o el automático.
+ *
+ * El motor no se lo da a un mod, así que sale de `~/.claude/sessions`, donde
+ * Claude Code apunta cada sesión abierta. Es un fichero suyo y sin documentar:
+ * si un día cambia, la barra se queda sin nombre y lo demás sigue igual.
+ * `grep` y no `cat`: las demás sesiones no son cosa de este panel.
+ */
+async function refreshSesion($: EngineInterface): Promise<void> {
+  try {
+    const { transcriptPath } = await $.session.info()
+    const id = /([\w-]+)\.jsonl$/u.exec(transcriptPath ?? '')?.[1]
+    if (!id) return
+    const { stdout } = await $.process.run([
+      'sh',
+      '-c',
+      'grep -hF -- "$1" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json',
+      'sh',
+      `"sessionId":"${id}"`,
+    ])
+    const nombre = nombreDeSesion(stdout, id)
+    await update($, sesion, () => nombre)
+  } catch {
+    // Sin poder leerlo se queda el que hubiera.
+  }
+}
+
 /** Abre el panel al empezar, solo si el repo tiene algo que enseñar en él. */
 async function abrirSiToca($: EngineInterface): Promise<void> {
   const { root } = await repoOf($)
@@ -1589,10 +1620,12 @@ export const register: Register = (on, options) => {
     await refresh($)
     await refreshNotas($)
     await refreshPrompts($)
+    await refreshSesion($)
     $.clock.every(15_000, async () => {
       await refresh($)
       await refreshNotas($)
       await refreshPrompts($)
+      await refreshSesion($)
     })
     // Solo donde hay algo de mi-mesa: en un repo sin mesa, sin `.mi-mesa.json`,
     // sin post-it y sin guion, el panel abría con «No hay docs/MI-MESA.md» en
@@ -1615,6 +1648,7 @@ export const register: Register = (on, options) => {
     await refresh($)
     await refreshNotas($)
     await refreshPrompts($)
+    await refreshSesion($)
     await openPane($)
     return { text: 'Panel de la mesa abierto.' }
   })
@@ -1736,6 +1770,9 @@ export const register: Register = (on, options) => {
 
   on('session.state', async ($, e, next) => {
     await update($, estado, () => e.status).catch(() => {})
+    // El nombre automático llega con el primer turno. Sin `await`: es un adorno
+    // y no puede retrasar a la sesión.
+    void refreshSesion($).catch(() => {})
     return next(e)
   })
 
@@ -1773,11 +1810,12 @@ export const register: Register = (on, options) => {
     // nada: las dos secciones van seguidas y el tercio de abajo no desaparece.
     const rows = e.props?.scroll?.bodyRows ?? 0
     const ver = await read($, version)
+    const nombre = await read($, sesion)
     // La versión va pegada a «MI MESA» y no al final: la barra se recorta por
     // la derecha, y lo que se pierde primero tiene que ser la cola del nombre
     // del repositorio, que se reconoce por el principio, y no la versión, que
     // es lo que se mira para saber si el reinicio cogió el mod nuevo.
-    const titulo = ` MI MESA${ver ? ` v${ver}` : ''} · ${(m.repo || 'sin repo').toUpperCase()} `
+    const titulo = ` MI MESA${ver ? ` v${ver}` : ''} · ${(m.repo || 'sin repo').toUpperCase()}`
     /**
      * Lo que la `↻` le quita a la barra del título: el glifo y sus dos
      * espacios. Cero cuando no hay botón —sin guion, o con el guion
@@ -2242,10 +2280,12 @@ export const register: Register = (on, options) => {
               es la que tiene ventana. */}
           <Box key="titulo" flexDirection="row" flexShrink={0}>
             <Text bold inverse color="cyan">
-              {recortar(
-                `${titulo}${reg.fase === 'corriendo' ? '· REGENERANDO… ' : ''}`,
+              {barraDeTitulo(
+                titulo,
+                nombre,
+                reg.fase === 'corriendo' ? ' · REGENERANDO… ' : ' ',
                 Math.max(0, width - hueco),
-              ).padEnd(Math.max(0, width - hueco))}
+              )}
             </Text>
             {hueco > 0 ? (
               <Button

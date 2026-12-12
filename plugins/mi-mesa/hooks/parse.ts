@@ -1215,6 +1215,50 @@ export function recortar(s: string, n: number): string {
 }
 
 /**
+ * El nombre de la sesión `id` (1.29.0), de las líneas que deja `grep` de
+ * `~/.claude/sessions/*.json`: el que le pusiste o, si no, el que le puso
+ * Claude. Vacío si no lo hay.
+ *
+ * Si la sesión sale en dos ficheros —uno es de un proceso que murió sin
+ * borrarlo— manda el que se tocó el último.
+ */
+export function nombreDeSesion(texto: string, id: string): string {
+  let nombre = ''
+  let cuando = -1
+  for (const linea of texto.split('\n')) {
+    try {
+      const s = JSON.parse(linea) as { sessionId?: unknown; name?: unknown; updatedAt?: unknown } | null
+      const at = typeof s?.updatedAt === 'number' ? s.updatedAt : 0
+      if (s?.sessionId !== id || at <= cuando) continue
+      cuando = at
+      nombre = typeof s.name === 'string' ? s.name.replace(/[\s\p{Cc}]+/gu, ' ').trim() : ''
+    } catch {
+      // Una línea a medio escribir no dice nada: se salta.
+    }
+  }
+  return nombre
+}
+
+/** Con menos columnas que estas, un nombre recortado ya no se reconoce. */
+const NOMBRE_MIN = 6
+
+/**
+ * La barra del título, de `width` columnas justas: `izq`, el nombre de la
+ * sesión entre paréntesis y `cola`, rellena hasta el final.
+ *
+ * Cuando no cabe todo cede el nombre: se recorta por dentro de su paréntesis, y
+ * si no le quedan ni `NOMBRE_MIN` columnas se quita. El repositorio es lo que
+ * dice qué mesa es, y la cola, que se está regenerando.
+ */
+export function barraDeTitulo(izq: string, nombre: string, cola: string, width: number): string {
+  // Tres columnas son del espacio y los dos paréntesis.
+  const libre = width - anchoEnTerminal(izq + cola) - 3
+  const cabe = nombre !== '' && libre >= Math.min(NOMBRE_MIN, anchoEnTerminal(nombre))
+  const texto = recortar(`${izq}${cabe ? ` (${recortar(nombre, libre)})` : ''}${cola}`, width)
+  return texto + ' '.repeat(Math.max(0, width - anchoEnTerminal(texto)))
+}
+
+/**
  * La línea de un ticket, que **nunca pasa de `width` columnas**.
  *
  * El panel reparte la ventana de la mesa contando una fila por ticket: una
