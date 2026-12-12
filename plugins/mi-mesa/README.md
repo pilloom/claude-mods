@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.34.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.35.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
@@ -52,8 +52,8 @@ marketplace, no el del repo—, que es el id que piden `/plugin configure` y
 ## Qué necesita
 
 Nada obligatorio salvo para la mesa: el post-it y el sonido se añaden solos
-donde haya con qué. La línea del PR necesita `gh` con la sesión iniciada
-(`gh auth login`); sin él, no sale.
+donde haya con qué. La línea del PR y el PR de cada ticket necesitan `gh` con
+la sesión iniciada (`gh auth login`); sin él, no salen.
 
 Para la mesa, el **generador del propio mod**: la **`↻`** del panel pide a Jira
 y escribe `docs/MI-MESA.md` en la raíz del repositorio de la sesión, y cada
@@ -1056,6 +1056,33 @@ Sin PR, con el HEAD suelto, sin `gh` o sin sesión en GitHub **no hay línea**, 
 hueco, ni error. Si la red falla se queda lo último que se leyó de esa rama, que
 puede estar atrasado.
 
+## El PR de cada ticket
+
+Si un ticket de tu mesa tiene un PR abierto en este repositorio, su fila lo dice
+a la izquierda del `👁️` (desde la 1.35.0), y pulsarlo lo abre en el navegador:
+
+| Marca | Qué pasa |
+| --- | --- |
+| `PR✗` | falla algún check, o se canceló |
+| `PR!` | en la revisión pidieron cambios |
+| `PR·` | es un borrador |
+| `PR●` | hay checks en curso |
+| `PR✓` | pasan todos los checks |
+| `PR` | no tiene checks |
+
+Sale una sola, la primera de la tabla que se cumpla: un borrador con checks que
+fallan es `PR✗`. `PR✓` habla de los checks, no de que esté aprobado.
+
+- **Qué PR es de qué ticket** lo dice la clave en el nombre de la rama o, si no
+  está, en el título del PR. Con varios PR en un ticket sale el que más urge, y
+  los borradores, los últimos.
+- **Son los de todo el repositorio**, no solo los tuyos, para que sirva también en
+  supervisión. Se miran los 50 abiertos más recientes.
+- **Es una sola consulta a `gh`**, en segundo plano, como mucho una por minuto, al
+  acabar cada turno y con `/mi-mesa`. Sin red se queda lo último leído.
+
+La marca le quita cuatro columnas al resumen de su fila, no a las demás.
+
 ## El ticket en el que estás
 
 Si el nombre de la rama lleva la clave de un ticket de tu mesa, su fila sale en
@@ -1382,7 +1409,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 254 tests
+claude plugin test .                # 257 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, RenderSurface } from 'claude-code'
 
-import type { Mesa, Notas, Pr, Prompt, Regen, Ticket } from '../types'
+import type { Mesa, Notas, Pr, Prompt, PrsAbiertos, Regen, Ticket } from '../types'
 import {
   anadirNota,
   barraDeTitulo,
@@ -15,14 +15,19 @@ import {
   filtrarHilos,
   fraseDeArranque,
   fraseDeExplicar,
+  CAMPOS_PRS,
   GUIONES,
+  JQ_PRS,
   leerChecks,
   leerPr,
+  leerPrs,
+  MARCA_PR,
   nombreDeSesion,
   ordenesParaAbrir,
   parseHistory,
   parseMesa,
   parseNotas,
+  prPorTicket,
   quitarNota,
   quitarNotaN,
   recortar,
@@ -182,6 +187,8 @@ const estado = atom({ plugin: 'mi-mesa', key: 'estado' } as const, 'idle')
 const sesion = atom({ plugin: 'mi-mesa', key: 'sesion' } as const, '')
 /** El PR de la rama actual (1.32.0), para la línea de debajo del título. */
 const pr = atom({ plugin: 'mi-mesa', key: 'pr' } as const, { donde: '', at: 0 } as Pr)
+/** Los PR abiertos del repositorio (1.35.0), para la fila de cada ticket. */
+const prs = atom({ plugin: 'mi-mesa', key: 'prs' } as const, { root: '', at: 0, prs: [] } as PrsAbiertos)
 /** Si el tema de `/config` es claro u oscuro; vacío si no se sabe (`auto`). */
 const tema = atom({ plugin: 'mi-mesa', key: 'tema' } as const, '' as '' | 'claro' | 'oscuro')
 /**
@@ -1680,6 +1687,43 @@ async function refreshPr($: EngineInterface, ya = false): Promise<void> {
   }
 }
 
+/** Como `mirandoPr`, para la lista: van por separado y una no frena a la otra. */
+let mirandoPrs = false
+
+/**
+ * Relee los PR abiertos del repositorio (1.35.0), de quien sean: en supervisión
+ * la mesa es de todo el Team. Es una sola consulta, no una por ticket.
+ *
+ * Se llama sin `await` y como mucho una vez por minuto, o en el momento con
+ * `ya`, igual que `refreshPr`. Sin tickets en la mesa no hay dónde pintarlos y
+ * no se pregunta.
+ */
+async function refreshPrs($: EngineInterface, ya = false): Promise<void> {
+  if (mirandoPrs) return
+  mirandoPrs = true
+  try {
+    const { root } = await repoOf($)
+    if ((await read($, mesa)).hilos.length === 0) return
+    const prev = await read($, prs)
+    const ahora = await $.clock.now()
+    if (!ya && prev.root === root && ahora - prev.at < PR_CADA_MS) return
+    const r = await $.process
+      .run(['gh', 'pr', 'list', '--state', 'open', '--limit', '50', '--json', CAMPOS_PRS, '--jq', JQ_PRS], {
+        cwd: root,
+        timeoutMs: PR_TIMEOUT,
+        env: { GH_PROMPT_DISABLED: '1' },
+      })
+      .catch(() => undefined)
+    const leidos = r?.exitCode === 0 ? leerPrs(r.stdout) : undefined
+    // Sin red o sin `gh` se queda lo último leído, si era de esta carpeta.
+    await update($, prs, p => ({ root, at: ahora, prs: leidos ?? (p.root === root ? p.prs : []) }))
+  } catch {
+    // Es un adorno: si falla, el panel sigue como estaba.
+  } finally {
+    mirandoPrs = false
+  }
+}
+
 /** Abre el panel al empezar, solo si el repo tiene algo que enseñar en él. */
 async function abrirSiToca($: EngineInterface): Promise<void> {
   const { root } = await repoOf($)
@@ -1829,9 +1873,11 @@ export const register: Register = (on, options) => {
     await refreshPrompts($)
     await refreshSesion($)
     void refreshPr($)
+    void refreshPrs($)
     void refreshTema($)
     $.clock.every(15_000, async () => {
       void refreshPr($)
+      void refreshPrs($)
       void refreshTema($)
       await refresh($)
       await refreshNotas($)
@@ -1862,6 +1908,7 @@ export const register: Register = (on, options) => {
     await refreshPrompts($)
     await refreshSesion($)
     void refreshPr($, true)
+    void refreshPrs($, true)
     await refreshTema($)
     await openPane($)
     return { text: 'Panel de la mesa abierto.' }
@@ -1991,6 +2038,7 @@ export const register: Register = (on, options) => {
     // Al acabar el turno, en el momento: es cuando Claude acaba de abrir un PR
     // o de subir algo.
     void refreshPr($, e.status === 'idle')
+    void refreshPrs($, e.status === 'idle')
     return next(e)
   })
 
@@ -2015,10 +2063,9 @@ export const register: Register = (on, options) => {
     const { pr: deRama, donde } = await read($, pr)
     // `donde` es «carpeta rama»: la carpeta puede llevar espacios y la rama no.
     // Se busca en la mesa entera, no en lo filtrado.
-    const actual = claveDeRama(
-      donde.slice(donde.lastIndexOf(' ') + 1),
-      entera.hilos.flatMap(hilo => hilo.tickets.map(t => t.key)),
-    )
+    const claves = entera.hilos.flatMap(hilo => hilo.tickets.map(t => t.key))
+    const actual = claveDeRama(donde.slice(donde.lastIndexOf(' ') + 1), claves)
+    const conPr = prPorTicket((await read($, prs)).prs, claves)
     const claridad = await read($, tema)
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
     const total = entera.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
@@ -2149,7 +2196,10 @@ export const register: Register = (on, options) => {
         // `├` caía tres columnas a la derecha del de sus hermanas (1.22.1).
         const siguiente = propuesto === t.key && !t.contexto
         const enSangria = siguiente && t.rama !== undefined
-        const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0)))
+        // El PR del ticket (1.35.0) son cuatro columnas más, también de su línea.
+        const suPr = conPr.get(t.key)
+        const marcaPr = suPr && MARCA_PR[suPr.estado]
+        const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0) - (suPr ? 4 : 0)))
         if (enSangria) {
           if (trozos.antes.startsWith('  ')) trozos.antes = trozos.antes.slice(2)
           else if (!trozos.antes && trozos.despues.startsWith('  ')) trozos.despues = trozos.despues.slice(2)
@@ -2206,6 +2256,34 @@ export const register: Register = (on, options) => {
                     {`${antes}${clave}${despues}`}
                   </Text>,
                 ]}
+            {suPr && marcaPr
+              ? [
+                  <Text key="hueco-pr"> </Text>,
+                  <Button
+                    key={`pr-${t.key}`}
+                    plain
+                    label={`Abrir el PR #${suPr.numero} de ${t.key}, ${marcaPr.dice}`}
+                    hover={{ scope: `pr-${t.key}`, underline: true }}
+                    onPress={press => {
+                      void abrirTicket($, suPr.url, press.surface).catch(() => {})
+                    }}
+                  >
+                    {/* En la fila de la rama, en negro: los colores del tema no
+                        se leen sobre su verde, y el signo ya lo dice. */}
+                    <Text
+                      {...(esActual
+                        ? { color: FILA_ACTUAL.letra, bold: true }
+                        : marcaPr.tono === 'apagado'
+                          ? { dimColor: true }
+                          : marcaPr.tono === 'nada'
+                            ? {}
+                            : { color: COLOR_PR[marcaPr.tono] })}
+                    >
+                      {marcaPr.text}
+                    </Text>
+                  </Button>,
+                ]
+              : null}
             <Text> </Text>
             {/* El ojo abre el título entero debajo de la fila (1.21.0). Va en
                 todos, padres ajenos incluidos: leer no arranca nada. Encendido

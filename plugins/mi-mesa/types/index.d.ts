@@ -220,6 +220,19 @@ export type Pr = {
   pr?: PrDeRama
 }
 
+/** Un PR abierto del repositorio (1.35.0), para la fila de su ticket. */
+export type PrAbierto = {
+  numero: number
+  url: string
+  rama: string
+  titulo: string
+  /** Lo que más urge de él; `nada`, sin checks o sin poder leerlos. */
+  estado: 'falla' | 'cambios' | 'corre' | 'pasa' | 'nada' | 'borrador'
+}
+
+/** Los PR abiertos que se leyeron la última vez, y de qué carpeta y cuándo. */
+export type PrsAbiertos = { root: string; at: number; prs: PrAbierto[] }
+
 export type Pulso = {
   /** Tickets creados en el tramo. */
   abren: number
@@ -292,7 +305,7 @@ export type Pulso = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean; mensajes: '' | 'abiertos' | 'plegados'; postit: '' | 'abiertos' | 'plegados'; casilla: { vez: number; texto: string }; filtro: string; estado: 'busy' | 'waiting' | 'idle'; sesion: string; pr: Pr; tema: '' | 'claro' | 'oscuro'; borradas: { nota: string; n: number; antes: string; despues: string; at: number }[] }
+    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean; mensajes: '' | 'abiertos' | 'plegados'; postit: '' | 'abiertos' | 'plegados'; casilla: { vez: number; texto: string }; filtro: string; estado: 'busy' | 'waiting' | 'idle'; sesion: string; pr: Pr; prs: PrsAbiertos; tema: '' | 'claro' | 'oscuro'; borradas: { nota: string; n: number; antes: string; despues: string; at: number }[] }
   }
   /**
    * La herramienta que el mod registra en marcha, declarada aquí porque los

@@ -1,4 +1,4 @@
-import type { Dorsal, Hilo, Mesa, Notas, PrDeRama, Prompt, Pulso, Ticket } from '../types'
+import type { Dorsal, Hilo, Mesa, Notas, PrAbierto, PrDeRama, Prompt, Pulso, Ticket } from '../types'
 
 /**
  * Una línea de ticket: la marca de estado y todo lo que viene detrás.
@@ -1355,6 +1355,99 @@ export function leerChecks(texto: string): PrDeRama['checks'] {
   } catch {
     return undefined
   }
+}
+
+/**
+ * Lo que se le pide a `gh pr list --json …` para las filas (1.35.0), ya reducido
+ * por el propio `gh`: entero, cada check trae sus direcciones y sus fechas, y con
+ * muchos PR la salida no cabría en lo que el motor deja leer.
+ */
+export const CAMPOS_PRS = 'number,url,headRefName,title,isDraft,reviewDecision,statusCheckRollup'
+export const JQ_PRS =
+  '[.[]|{number,url,headRefName,title,isDraft,reviewDecision,checks:[.statusCheckRollup[]?|' +
+  '{nombre:((.workflowName//"")+"/"+(.name//.context//"")),desde:(.startedAt//""),fin:(.conclusion//.state//"")}]}]'
+
+/**
+ * Los PR abiertos, de esa salida; `undefined` si no se entiende, que no es lo
+ * mismo que no tener ninguno.
+ *
+ * De un check repetido cuenta la última vuelta: `gh pr list` las trae todas, y
+ * una que falló y se relanzó bien dejaría el PR en rojo para siempre.
+ */
+export function leerPrs(texto: string): PrAbierto[] | undefined {
+  let lista: unknown
+  try {
+    lista = JSON.parse(texto)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(lista)) return undefined
+  const prs: PrAbierto[] = []
+  for (const o of lista as (Record<string, unknown> | null)[]) {
+    if (!o || !Number.isInteger(o.number) || typeof o.headRefName !== 'string') continue
+    // La dirección acaba en la orden que abre el navegador: solo una web.
+    if (typeof o.url !== 'string' || !/^https?:\/\/\S+$/u.test(o.url)) continue
+    const ultimos = new Map<string, { desde: string; fin: string }>()
+    for (const c of (Array.isArray(o.checks) ? o.checks : []) as (Record<string, unknown> | null)[]) {
+      if (!c) continue
+      const fin = String(c.fin ?? '')
+      // En cola no tiene fecha, o trae la del año 1, y es la vuelta más nueva.
+      const fecha = String(c.desde ?? '')
+      const desde = fin === '' && (fecha === '' || fecha.startsWith('0001')) ? '9999' : fecha
+      const nombre = String(c.nombre ?? '')
+      const prev = ultimos.get(nombre)
+      if (!prev || desde >= prev.desde) ultimos.set(nombre, { desde, fin })
+    }
+    const fines = [...ultimos.values()].map(c => c.fin)
+    const falla = fines.some(f => /^(?:FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE)$/u.test(f))
+    const pasan = fines.every(f => /^(?:SUCCESS|SKIPPED|NEUTRAL)$/u.test(f))
+    prs.push({
+      numero: o.number as number,
+      url: o.url,
+      rama: o.headRefName,
+      titulo: typeof o.title === 'string' ? o.title : '',
+      estado: falla
+        ? 'falla'
+        : o.reviewDecision === 'CHANGES_REQUESTED'
+          ? 'cambios'
+          : o.isDraft === true
+            ? 'borrador'
+            : fines.length === 0
+              ? 'nada'
+              : pasan
+                ? 'pasa'
+                : 'corre',
+    })
+  }
+  return prs
+}
+
+/** De lo que más urge a lo que menos: con varios PR, manda el primero. */
+const URGENCIA: readonly PrAbierto['estado'][] = ['falla', 'cambios', 'corre', 'pasa', 'nada', 'borrador']
+
+/**
+ * El PR de cada ticket de la mesa (1.35.0): la clave sale de su rama o, si ahí
+ * no está, de su título. Con varios se queda el que más urge.
+ */
+export function prPorTicket(prs: readonly PrAbierto[], claves: readonly string[]): Map<string, PrAbierto> {
+  const de = new Map<string, PrAbierto>()
+  for (const pr of prs) {
+    const clave = claveDeRama(pr.rama, claves) ?? claveDeRama(pr.titulo, claves)
+    if (!clave) continue
+    const prev = de.get(clave)
+    if (!prev || URGENCIA.indexOf(pr.estado) < URGENCIA.indexOf(prev.estado)) de.set(clave, pr)
+  }
+  return de
+}
+
+/** Cómo se lee cada estado en la fila: tres columnas siempre, y su color. */
+export const MARCA_PR: Readonly<Record<PrAbierto['estado'], { text: string; tono: TonoDePr; dice: string }>> = {
+  falla: { text: 'PR✗', tono: 'mal', dice: 'con checks que fallan' },
+  cambios: { text: 'PR!', tono: 'espera', dice: 'con cambios pedidos' },
+  corre: { text: 'PR●', tono: 'espera', dice: 'con checks en curso' },
+  pasa: { text: 'PR✓', tono: 'bien', dice: 'con los checks en verde' },
+  nada: { text: 'PR ', tono: 'nada', dice: 'sin checks' },
+  borrador: { text: 'PR·', tono: 'apagado', dice: 'en borrador' },
 }
 
 export type TonoDePr = 'nada' | 'bien' | 'mal' | 'espera' | 'fusionado' | 'apagado'
