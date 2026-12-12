@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.32.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.33.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
@@ -985,11 +985,15 @@ el mismo diálogo que la `↻`:
 ```
 ¿Arrancar LAN-2754? Se enviará «arranca LAN-2754». Para añadirle algo, escríbelo.
   1. Arrancar
-  2. Dejarlo
-  3. (texto libre)
+  2. Explicar de qué va
+  3. Dejarlo
+  4. (texto libre)
 ```
 
 - **Arrancar** envía la frase tal cual.
+- **Explicar de qué va** (desde la 1.33.0) no arranca nada: le pide a Claude que
+  te cuente qué pide el ticket, por qué y qué tocaría, sin cambiar nada. La 👉,
+  si la tenía, se queda.
 - **Lo que escribas** se pega al final de la frase, sin sustituirla:
   `arranca LAN-2754 según docs/FLUJO.md previa revisión del ticket` + `y ojo
   que staging cambió`.
@@ -1362,7 +1366,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 251 tests
+claude plugin test .                # 252 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

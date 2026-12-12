@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.33.0] — 2026-12-12
+
+- **`Explicar de qué va`, en el diálogo del `▶️`** de cada ticket: le pide a
+  Claude que te cuente qué pide el ticket, por qué y qué tocaría, sin arrancarlo
+  ni cambiar nada. Si el ticket llevaba la 👉, la conserva.
+
 ## [1.32.0] — 2026-12-12
 
 - **El PR de la rama actual, en una línea bajo el título**: número, estado y

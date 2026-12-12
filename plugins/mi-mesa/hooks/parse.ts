@@ -1470,6 +1470,16 @@ export function fraseDeArranque(
 }
 
 /**
+ * Lo que envía «Explicar de qué va» en el diálogo del ▶️ (1.33.0).
+ *
+ * Dice a las claras que no se arranque: una clave a secas, en un repo con su
+ * flujo de trabajo escrito, se puede leer como la orden de ponerse con ella.
+ */
+export function fraseDeExplicar(t: Pick<Ticket, 'key'>): string {
+  return `explícame de qué va el ticket ${t.key}: qué pide, por qué y qué tocaría. Solo explícalo, no lo arranques ni cambies nada`
+}
+
+/**
  * La dirección del ticket en Jira, con la URL de `/config`; `undefined`
  * cuando no hay URL o no es `https://`, y entonces la clave no es enlace.
  */
