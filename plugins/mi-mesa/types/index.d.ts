@@ -122,6 +122,14 @@ export type Prompt = {
   text: string
   /** Milisegundos desde la época, para ordenar y para la hora que pinta el panel. */
   at: number
+  /** Tal como se escribió, con sus saltos (1.31.0); falta cuando es igual que `text`. */
+  entero?: string
+  /**
+   * Lo que se pegó y el historial guarda aparte, por el número de su marca
+   * `[Pasted text #1 +20 lines]`: el texto si es corto o, si no, el nombre de su
+   * fichero en `~/.claude/paste-cache`.
+   */
+  pegados?: Record<string, { texto: string } | { hash: string }>
 }
 
 /**

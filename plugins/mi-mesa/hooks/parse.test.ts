@@ -18,6 +18,7 @@ import {
   envolver,
   lineaDeTicket,
   parseHistory,
+  conPegados,
   clavesPosibles,
   filtrarHilos,
   parseMesa,
@@ -239,7 +240,7 @@ const HISTORY = [
 test('el historial da los últimos mensajes del repo, del más nuevo al más viejo', () => {
   expect(parseHistory(HISTORY, BACK, 5)).toEqual([
     { text: 'el más nuevo', at: 6 },
-    { text: 'con salto dentro', at: 4 },
+    { text: 'con salto dentro', at: 4, entero: 'con\nsalto\tdentro' },
     { text: 'el más viejo', at: 1 },
   ])
 })
@@ -252,6 +253,30 @@ test('el tope corta por el final, que es lo reciente', () => {
 // filtrar por prefijo mezclaría los mensajes de dos de los cuatro repos hermanos.
 test('un repo cuyo nombre empieza igual no cuela sus mensajes', () => {
   expect(parseHistory(HISTORY, DRIVER, 5)).toEqual([{ text: 'de otro repo', at: 2 }])
+})
+
+test('el historial trae lo pegado, y solo si es texto con un hash de verdad (1.31.0)', () => {
+  const linea = JSON.stringify({
+    display: 'mira [Pasted text #1 +2 lines]',
+    timestamp: 1,
+    project: BACK,
+    pastedContents: {
+      1: { id: 1, type: 'text', content: 'a\nb' },
+      2: { id: 2, type: 'text', contentHash: '05da6efe594f6b62' },
+      3: { id: 3, type: 'text', contentHash: '../../.ssh/id_rsa' },
+      4: { id: 4, type: 'image', content: 'iVBOR' },
+    },
+  })
+  expect(parseHistory(linea, BACK, 5)).toEqual([
+    { text: 'mira [Pasted text #1 +2 lines]', at: 1, pegados: { 1: { texto: 'a\nb' }, 2: { hash: '05da6efe594f6b62' } } },
+  ])
+})
+
+test('lo pegado va en el sitio de su marca, y la que no tiene texto se queda (1.31.0)', () => {
+  const entero = 'uno [Pasted text #1 +2 lines] dos [Pasted text #2] [Image #3]'
+  // Lo pegado puede traer otra marca, o un `$&`: se copia literal.
+  expect(conPegados(entero, { 1: '$& [Pasted text #2]', 2: 'B' })).toEqual('uno $& [Pasted text #2] dos B [Image #3]')
+  expect(conPegados(entero, { 2: 'B' })).toEqual('uno [Pasted text #1 +2 lines] dos B [Image #3]')
 })
 
 test('el post-it deja las líneas que hay, sin cabeceras ni rayas', () => {

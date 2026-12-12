@@ -8,6 +8,7 @@ import {
   carreraDe,
   clavesPosibles,
   comandoDe,
+  conPegados,
   devolverNota,
   envolver,
   filtrarHilos,
@@ -1520,6 +1521,35 @@ async function refreshPrompts($: EngineInterface): Promise<void> {
 }
 
 /**
+ * Copia un mensaje entero al portapapeles (1.31.0): con sus saltos de línea y
+ * con lo que se pegó en el sitio de su marca.
+ *
+ * Los pegados largos se leen al pulsar y no en el ciclo de 15 s: pueden ser
+ * grandes, y casi nunca se copian. Si alguno ya no está, el aviso lo dice: lo
+ * copiado lleva su marca, y pegarlo creyéndolo entero sería peor.
+ */
+async function copiarMensaje($: EngineInterface, p: Prompt, surface: RenderSurface): Promise<void> {
+  const textos: Record<string, string> = {}
+  let faltan = false
+  for (const [n, pegado] of Object.entries(p.pegados ?? {})) {
+    if ('texto' in pegado) {
+      textos[n] = pegado.texto
+      continue
+    }
+    const leido = await $.process
+      .run(['sh', '-c', 'cat "$HOME/.claude/paste-cache/$1.txt"', 'sh', pegado.hash])
+      .catch(() => undefined)
+    if (leido?.exitCode === 0 && !leido.isStdoutTruncated) textos[n] = leido.stdout
+    else faltan = true
+  }
+  const { isCopied } = await $.ui
+    .copy({ text: conPegados(p.entero ?? p.text, textos), surface })
+    .catch(() => ({ isCopied: false }))
+  if (!isCopied) $.ui.toast('No se pudo copiar el mensaje')
+  else $.ui.toast(faltan ? 'Mensaje copiado, pero falta un texto pegado que ya no se puede leer' : 'Mensaje copiado')
+}
+
+/**
  * Relee el nombre de esta sesión (1.29.0): el de `/rename` o el automático.
  *
  * El motor no se lo da a un mod, así que sale de `~/.claude/sessions`, donde
@@ -1730,13 +1760,14 @@ export const register: Register = (on, options) => {
   // Apunte optimista: el host escribe el historial a su ritmo y el panel no
   // debe esperar al siguiente ciclo para enseñar lo que acabas de mandar.
   on('prompt.submit', ($, e, next) => {
-    const text = e.text.trim().replace(/\s+/gu, ' ')
+    const entero = e.text.trim()
+    const text = entero.replace(/\s+/gu, ' ')
     // Sin `await` y con el fallo tragado: este hook está en el camino del
     // prompt y lo que apunta es decorativo, así que no puede ni frenar ni
     // comerse lo que acabas de mandar. El ciclo de 15 s lo recupera del
     // historial de todas formas.
     if (text && !text.startsWith('/')) {
-      void update($, prompts, prev => [{ text, at: Date.now() }, ...prev].slice(0, ULTIMOS)).catch(
+      void update($, prompts, prev => [{ text, at: Date.now(), ...(entero === text ? {} : { entero }) }, ...prev].slice(0, ULTIMOS)).catch(
         () => {},
       )
     }
@@ -2620,9 +2651,18 @@ export const register: Register = (on, options) => {
           </Box>
           {ultimos.length === 0 && !plegados ? <Text dimColor>Nada todavía en este repo.</Text> : null}
           {ultimos.slice(0, caben).map((p, i) => (
-            <Text key={`${p.at}-${i}`} dimColor={i > 0}>
-              {`${hora(p.at)} ${cut(p.text, Math.max(10, width - 6))}`}
-            </Text>
+            <Box key={`mensaje-${p.at}-${i}`} flexDirection="row" flexShrink={0}>
+              {/* La fila entera es el botón (1.31.0): lo que se ve recortado se
+                  copia completo. */}
+              <Button
+                key={`copiar-${i}`}
+                plain
+                label="Copiar el mensaje entero"
+                onPress={e => copiarMensaje($, p, e.surface)}
+              >
+                <Text dimColor={i > 0}>{`${hora(p.at)} ${cut(p.text, Math.max(10, width - 6))}`}</Text>
+              </Button>
+            </Box>
           ))}
         </Box>
         {/* El pie (1.26.0): contestar y limpiar sin escribir. El Clear, en el

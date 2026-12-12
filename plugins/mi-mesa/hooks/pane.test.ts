@@ -2101,6 +2101,69 @@ test('el rótulo de los mensajes los pliega, la mesa gana las filas y se recuerd
   await ui.unmount()
 })
 
+/** Monta el panel con esos mensajes y apunta lo que se copia y lo que se avisa. */
+function conMensajes(on: On, filas: object[], cache: Record<string, string> = {}, deja = true) {
+  ficheros(on, ROOT, MD)
+  abre(on)
+  const copiado: string[] = []
+  const avisos: string[] = []
+  const hist = filas.map((f, i) => JSON.stringify({ timestamp: i + 1, project: ROOT, ...f })).join('\n')
+  on('process.run', async (_, e) => {
+    const orden = (e as unknown as { argv: string[] }).argv
+    const pegado = orden.some(a => a.includes('paste-cache'))
+    const stdout = pegado ? cache[orden.at(-1) ?? ''] : hist
+    return {
+      value: { exitCode: stdout === undefined ? 1 : 0, stdout: stdout ?? '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+    }
+  })
+  on('ui.copy', async (_, e) => {
+    copiado.push(e.text)
+    return { value: deja ? { isCopied: true as const } : { isCopied: false as const, reason: 'no' } } as never
+  })
+  on('ui.toast', async (_, e) => {
+    avisos.push((e as { text: string }).text)
+    return { value: undefined }
+  })
+  return { copiado, avisos }
+}
+
+test('pulsar un mensaje lo copia entero, con sus saltos, aunque salga recortado (1.31.0)', async ($, on) => {
+  const largo = `primera línea\n\n${'muy largo '.repeat(40)}\nfin`
+  const { copiado, avisos } = conMensajes(on, [{ display: 'el viejo' }, { display: largo }])
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  expect(await ui.find({ type: 'Text', text: /primera línea muy largo .*…$/ })).toBeDefined()
+  await ui.press({ key: 'copiar-0' })
+  await ui.press({ key: 'copiar-1' })
+  expect(copiado).toEqual([largo, 'el viejo'])
+  expect(avisos).toEqual(['Mensaje copiado', 'Mensaje copiado'])
+  await ui.unmount()
+})
+
+test('lo pegado se copia en su sitio, y si ya no está el aviso lo dice (1.31.0)', async ($, on) => {
+  const pegado = (contentHash: string) => ({
+    display: 'mira [Pasted text #1 +2 lines]',
+    pastedContents: { 1: { id: 1, type: 'text', contentHash } },
+  })
+  const { copiado, avisos } = conMensajes(on, [pegado('dead'), pegado('cafe')], { cafe: 'a\nb' })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  await ui.press({ key: 'copiar-0' })
+  await ui.press({ key: 'copiar-1' })
+  expect(copiado).toEqual(['mira a\nb', 'mira [Pasted text #1 +2 lines]'])
+  expect(avisos).toEqual(['Mensaje copiado', 'Mensaje copiado, pero falta un texto pegado que ya no se puede leer'])
+  await ui.unmount()
+})
+
+test('si el portapapeles no se deja, no dice que copió (1.31.0)', async ($, on) => {
+  const { avisos } = conMensajes(on, [{ display: 'hola' }], {}, false)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  await ui.press({ key: 'copiar-0' })
+  expect(avisos).toEqual(['No se pudo copiar el mensaje'])
+  await ui.unmount()
+})
+
 test('una sesión nueva abre con los mensajes plegados si así se dejaron (1.25.0)', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)
