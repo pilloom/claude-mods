@@ -11,7 +11,7 @@ acaba de contestar.
 × • Pedir las claves de staging a
     Marta antes del jueves
 × • El deploy del viernes no va
- MI MESA v1.15.0 · BACKEND_LANZADERA                          ↻
+ MI MESA v1.29.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
@@ -581,6 +581,14 @@ de la barra porque va como hijo `Text` del botón y no como su `label`: un
 `Button` no tiene `inverse` ni `color` propios. Y va `plain`, sin los corchetes
 que el terminal le dibuja por su cuenta, que dentro de la barra se ven como un
 botón pegado encima del título en vez de parte de él.
+
+Detrás del repositorio, entre paréntesis, va **el nombre de la sesión** (desde
+la 1.29.0): el de `/rename` o, si no le pusiste, el que le puso Claude. Cuando no
+cabe se recorta, y por debajo de seis columnas no sale: el repositorio es lo que
+dice qué mesa es. El motor no da ese nombre a los mods, así que se lee de
+`~/.claude/sessions/`, donde Claude Code apunta las sesiones abiertas, al acabar
+cada turno y cada 15 s. Es un formato sin documentar: si cambia, la barra se queda
+sin nombre y nada más.
 
 Antes de ejecutar nada **pregunta**, con el comando entero delante:
 
@@ -1307,7 +1315,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 230 tests
+claude plugin test .                # 233 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

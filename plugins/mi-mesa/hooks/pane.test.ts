@@ -2290,3 +2290,27 @@ test('una sesión nueva abre con las notas plegadas si así se dejaron (1.28.0)'
   expect(await ui.find({ type: 'Text', text: /▾ Últimos mensajes/u })).toBeDefined()
   await ui.unmount()
 })
+
+test('la barra del título lleva el nombre de la sesión entre paréntesis, y lo sigue si cambia (1.29.0)', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion de este repo')
+  abre(on)
+  let nombre = 'plegar notas'
+  on('session.info', async () => ({ value: { transcriptPath: '/h/.claude/projects/x/abc-123.jsonl' } }) as never)
+  on('process.run', async (_, e) => {
+    const esta = e.argv.includes('"sessionId":"abc-123"')
+    const stdout = esta ? JSON.stringify({ sessionId: 'abc-123', name: nombre, updatedAt: 1 }) : ''
+    return { value: { exitCode: esta ? 0 : 1, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  const barra = await ui.find({ type: 'Text', text: /^ MI MESA · BACKEND_LANZADERA \(plegar notas\) +$/ })
+  // Con la ↻ detrás, las dos piezas siguen sumando el ancho de la fila.
+  expect(barra?.text.length).toBe(53)
+  expect(await ui.find({ type: 'Button', key: 'regenerar' })).toBeDefined()
+  nombre = 'otro nombre'
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  await ui.redraw(montado(40).props)
+  expect(await ui.find({ type: 'Text', text: /BACKEND_LANZADERA \(otro nombre\) +$/ })).toBeDefined()
+  await ui.unmount()
+})

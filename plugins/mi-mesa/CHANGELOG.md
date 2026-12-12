@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0] — 2026-12-11
+
+- **El nombre de la sesión, en la barra del título**, entre paréntesis detrás del
+  repositorio: el que le pusiste con `/rename` o, si no, el que le puso Claude.
+  Si no cabe se recorta, y el del repositorio no cede. Un cambio de nombre tarda
+  hasta 15 s en verse.
+
 ## [1.28.0] — 2026-12-11
 
 - **Las notas se pliegan**, como los últimos mensajes. El rótulo `▾ NOTAS (4)`

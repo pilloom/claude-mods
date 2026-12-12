@@ -2,6 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import {
   anadirNota,
+  barraDeTitulo,
+  nombreDeSesion,
   anchoEnTerminal,
   fraseDeArranque,
   jiraDeCabecera,
@@ -1001,4 +1003,29 @@ test('lo que no está se propone con los proyectos de la mesa, o con la clave en
   expect(clavesPosibles(hilos, 'ren-7')).toEqual(['REN-7'])
   expect(clavesPosibles(hilos, 'ren7')).toEqual(['REN-7'])
   expect(clavesPosibles(hilos, 'firma')).toEqual([])
+})
+
+test('el nombre de la sesión es el de su id, y el del fichero más reciente (1.29.0)', () => {
+  const linea = (o: object) => JSON.stringify(o)
+  const texto = [
+    linea({ sessionId: 'a', name: 'viejo', updatedAt: 1 }),
+    linea({ sessionId: 'b', name: 'de otra', updatedAt: 9 }),
+    linea({ sessionId: 'a', name: ' notas\nde  la mesa ', updatedAt: 5 }),
+    '{"sessionId":"a","na',
+  ].join('\n')
+  expect(nombreDeSesion(texto, 'a')).toBe('notas de la mesa')
+  expect(nombreDeSesion(texto, 'c')).toBe('')
+  expect(nombreDeSesion(linea({ sessionId: 'a' }), 'a')).toBe('')
+  expect(nombreDeSesion('', 'a')).toBe('')
+})
+
+test('la barra del título mide siempre lo mismo, y quien cede es la sesión (1.29.0)', () => {
+  expect(barraDeTitulo(' MESA', 'notas', ' ', 16)).toBe(' MESA (notas)   ')
+  expect(barraDeTitulo(' MESA', '', ' ', 10)).toBe(' MESA     ')
+  expect(barraDeTitulo(' MESA', 'plegar las notas', ' ', 18)).toBe(' MESA (plegar l…) ')
+  expect(barraDeTitulo(' MESA', 'notas', ' · YA ', 20)).toBe(' MESA (notas) · YA  ')
+  // Sin sitio para reconocerlo, no sale; y el repo se recorta solo al final.
+  expect(barraDeTitulo(' MESA', 'plegar las notas', ' ', 14)).toBe(' MESA         ')
+  expect(barraDeTitulo(' MESA', 'plegar', ' ', 4)).toBe(' ME…')
+  for (let n = 0; n < 40; n++) expect(anchoEnTerminal(barraDeTitulo(' MESA', '✅ plegar 🚀 notas', ' ', n))).toBe(n)
 })
