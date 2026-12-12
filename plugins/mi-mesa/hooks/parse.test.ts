@@ -8,6 +8,9 @@ import {
   nombreDeSesion,
   anchoEnTerminal,
   fraseDeArranque,
+  leerChecks,
+  leerPr,
+  trozosDePr,
   jiraDeCabecera,
   ordenesParaAbrir,
   trozosDeTicket,
@@ -1071,4 +1074,34 @@ test('lo que se envía de una nota va sin viñeta y con lo añadido detrás (1.3
   expect(textoDeNota('• llamar al banco')).toBe('llamar al banco')
   expect(textoDeNota('• llamar al banco', ' hoy ')).toBe('llamar al banco hoy')
   expect(textoDeNota('sin viñeta')).toBe('sin viñeta')
+})
+
+test('el PR se lee de gh, y lo que no se entiende no es un PR (1.32.0)', () => {
+  const url = 'https://github.com/x/y/pull/7'
+  const de = (o: object) => leerPr(JSON.stringify({ number: 7, state: 'OPEN', isDraft: false, url, ...o }))
+  expect(de({})).toEqual({ numero: 7, url, estado: 'abierto' })
+  expect(de({ isDraft: true })?.estado).toBe('borrador')
+  expect(de({ state: 'MERGED' })?.estado).toBe('fusionado')
+  // Cerrado sin sacarlo de borrador sigue siendo, sobre todo, cerrado.
+  expect(de({ state: 'CLOSED', isDraft: true })?.estado).toBe('cerrado')
+  expect(de({ state: 'OTRO' })).toBeUndefined()
+  expect(de({ url: 'file:///etc/passwd' })).toBeUndefined()
+  expect(leerPr('')).toBeUndefined()
+  expect(leerPr('null')).toBeUndefined()
+})
+
+test('la línea del PR cuenta los checks y nunca pasa del ancho (1.32.0)', () => {
+  const cubos = (...b: string[]) => leerChecks(JSON.stringify(b.map(bucket => ({ bucket }))))
+  const linea = (checks: ReturnType<typeof leerChecks>, width = 80) =>
+    trozosDePr({ numero: 7, url: 'https://x.test/7', estado: 'abierto', ...(checks ? { checks } : {}) }, width)
+      .map(t => t.text)
+      .join('')
+  expect(linea(cubos('pass', 'skipping'))).toBe(' PR #7 · abierto · ✓ 2 checks')
+  expect(linea(cubos('pass'))).toBe(' PR #7 · abierto · ✓ 1 check')
+  expect(linea(cubos('pass', 'pending'))).toBe(' PR #7 · abierto · ● 1 de 2 checks en curso')
+  expect(linea(cubos('pass', 'cancel', 'fail', 'pending'))).toBe(' PR #7 · abierto · ✗ 2 de 4 checks · 1 en curso')
+  expect(linea(cubos())).toBe(' PR #7 · abierto · sin checks')
+  // Sin poder leerlos no se dice «sin checks», que sería otra cosa.
+  expect(linea(leerChecks('no es JSON'))).toBe(' PR #7 · abierto')
+  for (let n = 0; n < 50; n++) expect(anchoEnTerminal(linea(cubos('fail', 'pending'), n))).toBeLessThanOrEqual(n)
 })
