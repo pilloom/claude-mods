@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0] — 2026-12-11
+
+- **Pulsar uno de los últimos mensajes lo copia entero al portapapeles**, con sus
+  saltos de línea, aunque en la lista salga recortado. Los textos pegados que el
+  prompt resume como `[Pasted text #1 +20 lines]` van completos en su sitio; si
+  alguno ya no se puede leer, el aviso lo dice.
+
 ## [1.30.0] — 2026-12-11
 
 - **Una nota quitada con la `×` se puede deshacer.** Durante diez segundos sale en

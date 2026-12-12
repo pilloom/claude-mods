@@ -365,7 +365,7 @@ export function parseHistory(text: string, project: string, limit: number): Prom
   for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
     const line = (lines[i] ?? '').trim()
     if (!line.startsWith('{')) continue
-    let row: { display?: unknown; timestamp?: unknown; project?: unknown }
+    let row: { display?: unknown; timestamp?: unknown; project?: unknown; pastedContents?: unknown }
     try {
       row = JSON.parse(line) as typeof row
     } catch {
@@ -375,9 +375,43 @@ export function parseHistory(text: string, project: string, limit: number): Prom
     if (row.project !== project) continue
     const display = typeof row.display === 'string' ? row.display.trim() : ''
     if (!display || display.startsWith('/')) continue
-    out.push({ text: display.replace(/\s+/gu, ' '), at: typeof row.timestamp === 'number' ? row.timestamp : 0 })
+    const enLinea = display.replace(/\s+/gu, ' ')
+    const pegados = pegadosDe(row.pastedContents)
+    out.push({
+      text: enLinea,
+      at: typeof row.timestamp === 'number' ? row.timestamp : 0,
+      ...(display === enLinea ? {} : { entero: display }),
+      ...(Object.keys(pegados).length > 0 ? { pegados } : {}),
+    })
   }
   return out
+}
+
+/** Los textos pegados de una línea del historial; las imágenes no son texto y no entran. */
+function pegadosDe(crudo: unknown): NonNullable<Prompt['pegados']> {
+  const out: NonNullable<Prompt['pegados']> = {}
+  if (!crudo || typeof crudo !== 'object') return out
+  for (const [n, valor] of Object.entries(crudo)) {
+    const v = valor as { type?: unknown; content?: unknown; contentHash?: unknown } | null
+    if (v?.type !== 'text') continue
+    if (typeof v.content === 'string') out[n] = { texto: v.content }
+    // Acaba siendo el nombre de un fichero: lo que no sea un hash no pasa.
+    else if (typeof v.contentHash === 'string' && /^[0-9a-f]+$/iu.test(v.contentHash)) out[n] = { hash: v.contentHash }
+  }
+  return out
+}
+
+/** La marca que el prompt deja en el sitio de un texto pegado largo. */
+const PEGADO = /\[(?:Pasted text|\.\.\.Truncated text) #(\d+)(?: \+\d+ lines)?(?:\.\.\.)?\]/gu
+
+/**
+ * El mensaje con cada texto pegado en el sitio de su marca (1.31.0).
+ *
+ * De una sola pasada, para que una marca escrita dentro de lo pegado se quede
+ * como está. La que no tiene texto también se queda: dice qué falta y dónde.
+ */
+export function conPegados(entero: string, textos: Record<string, string>): string {
+  return entero.replace(PEGADO, (marca, n: string) => textos[n] ?? marca)
 }
 
 /** Cabeceras y adornos que el post-it no pinta: el rótulo ya lo pone el panel. */

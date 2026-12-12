@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.30.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.31.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
@@ -99,6 +99,13 @@ Se lee de ahí y no de los mensajes de la conversación porque un `/clear` vací
 la conversación y **no** el historial: el panel sigue enseñando lo último que
 pasaste aunque acabes de limpiar el contexto. Lo que escribes aparece al
 instante y además se confirma contra el historial en el ciclo de 15 s.
+
+**Pulsar un mensaje lo copia entero** al portapapeles (desde la 1.31.0), con sus
+saltos de línea, aunque en la lista salga recortado a una fila. Un texto largo
+pegado, que el prompt resume como `[Pasted text #1 +20 lines]`, se copia completo
+en su sitio: se lee al pulsar de `~/.claude/paste-cache`, donde lo guarda Claude
+Code. Si ya no está, se copia la marca y el aviso dice que falta. Las imágenes se
+quedan siempre en su marca, `[Image #1]`.
 
 Dos cosas que **no** entran: las barras (`/clear`, `/continuar`), que son órdenes
 al host y no mensajes, y los mensajes de otros repos. El filtro por repositorio
@@ -1324,7 +1331,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 239 tests
+claude plugin test .                # 244 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
