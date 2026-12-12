@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.35.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.36.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
@@ -23,11 +23,9 @@ firma-digital (4)
   📖 LAN-2740 med  Pagos recurrentes 1/3 → Marta           👁️
   └ ▶ LAN-2771 med  Reintentar el cobro fallido            👁️ ▶️
 ▶ 🐞 LAN-2754 ALTA La mesa no afirma dónde están los sin… 👁️ ▶️
-────────────────────────────────────────────────────────────────
   21      18 (Tú)             11         7          3
   ▼       ▼                   ▼          ▼          ▼
-🏁🐇──────🐢──────────────────🐢─────────🐢─────────🐢────────🚦
-────────────────────────────────────────────────────────────────
+🏁🐇╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴🚦
 ▾ Últimos mensajes (4)
 12:31 una linea normal y el titulo de otro color
 12:11 quiero agregar algo al mod, has de cuenta que se divide…
@@ -386,10 +384,9 @@ del Team como una carrera**: una sola pista, un animal por persona, y encima de
 cada uno su flecha y su cifra.
 
 ```
-────────────────────────────────────────────────────────────────
   21   19 18 (Tú)             11         7×2        3
   ▼    ▼  ▼                   ▼          ▼          ▼
-🏁🐇───🐢─🐢──────────────────🐢─────────🐢─────────🐢────────🚦
+🏁🐇╴╴╴🐢╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴🚦
 ```
 
 Cuenta **lo mismo que el marcador**: el mismo tramo de martes a lunes, el
@@ -407,7 +404,7 @@ salida: el Team rara vez despacha en una semana la mitad de lo que tiene.
 ```
                                               30 22 16 (Tú) 2
                                               ▼  ▼  ▼       ▼
-🏁────────────────────────────────────────────🐇─🐢─🐢──🐢──🐢🚦
+🏁╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐇╴🐢╴🐢╴╴🐢╴╴🐢🚦
 ```
 
 Ahí el que cerró 9 no lleva cifra: no cabía sin pisar la tuya, y la pierde él
@@ -427,7 +424,7 @@ delante de quien cerró 16 de 91.
 ```
   18        3            12                  16 (Tú)       4
   ▼         ▼            ▼                   ▼             ▼
-🏁─🐇──────────────────🐢─────────🐢────────────────🐢─────🐢───🚦
+🏁╴🐇╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴🐢╴╴╴🚦
    18/2 90 %     3/3 50 %   12/20 38 %          16/75 18 %   4/36 10 %
 ```
 
@@ -450,7 +447,7 @@ primeras palabras** del nombre, sin acentos, y un empate lleva las de todos:
 ```
                                MA 6 AM 5      3 (Tú)      AG·AA 0
                                ▼    ▼         ▼              ▼
-🏁─────────────────────────────🐇───🐢────────🐢─────────────🐢🚦
+🏁╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐇╴╴╴🐢╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴🐢🚦
 ```
 
 Las iniciales solo se alargan si coinciden, y solo las que coinciden: con la
@@ -480,9 +477,10 @@ meta y 🚦 la salida.
   que la flecha siga cayendo debajo de la cifra.
 - Si alguien no cabe al apartarse, pierde su cifra antes que pisar la tuya.
 
-Ocupa **cuatro filas** —la raya que la separa de la mesa, como la de los
-mensajes, y sus tres— y las paga la mesa, no los mensajes. Se queda **fija al
-fondo** mientras la ventana se desplaza: es el pie de la mesa, no una fila más.
+Ocupa **tres filas** sobre un fondo azul suave, que es lo que la separa de la mesa
+y de los mensajes (desde la 1.36.0). Con el tema en `auto` no hay fondo, y en su
+lugar van dos rayas, una encima y otra debajo. Las filas las paga la mesa, no los
+mensajes. Se queda **fija al fondo** mientras la ventana se desplaza: es el pie de la mesa, no una fila más.
 **La mesa manda**: si no le quedan tres filas de tickets, la carrera no se pinta
 —entera, nunca a medias—, y tampoco en un panel tan estrecho que la pista no
 mida 20 columnas. Los emojis se cuentan a dos columnas, y ninguna fila pasa de
@@ -1305,9 +1303,9 @@ envueltas al ancho menos la equis y el ▶️, más la del rótulo, y como mucho
 del cuerpo—, los botones del pie tres —la suya y una de
 franja encima y otra debajo, que se quitan por debajo de 20 filas—, y lo que
 sobra se reparte **tres cuartos para la mesa y uno para los mensajes**.
-Pulsar el rótulo `▾ Últimos mensajes` los pliega (desde la 1.25.0): quedan la
-raya y el rótulo, y la mesa se lleva las demás filas. Otra pulsación los
-devuelve. Se recuerda entre sesiones y vale para todos tus repos.
+Pulsar el rótulo `▾ Últimos mensajes` los pliega (desde la 1.25.0): queda el
+rótulo, con su raya encima si no tiene la carrera justo arriba, y la mesa se
+lleva las demás filas. Otra pulsación los devuelve. Se recuerda entre sesiones y vale para todos tus repos.
 Sin notas no ocupa nada. El alto lo da
 `e.props.scroll.bodyRows`, que es el del cuerpo del propio panel; el del
 viewport es el de la pantalla entera y además no redibuja al cambiar, así que no
@@ -1365,8 +1363,9 @@ las dos se verían apagadas**: están en un solo sitio cada una, al final de
 `hooks/register.tsx`, y se cambian por el color del tema que prefieras.
 
 La **cabecera** —del PR a la semana— lleva un azul más suave que el del título
-(desde la 1.32.0). Son dos tonos, `FONDO_CABECERA` en `hooks/register.tsx`: uno
-para los temas claros y otro para los oscuros, porque la letra de encima es la del
+(desde la 1.32.0), y la **carrera** del pie, el mismo (desde la 1.36.0): así los
+tickets, en medio, son lo único con el fondo del panel. Son dos tonos,
+`FONDO_CABECERA` en `hooks/register.tsx`: uno para los temas claros y otro para los oscuros, porque la letra de encima es la del
 tema. Con `auto` o un tema propio el mod no sabe cuál toca y no pinta ninguno.
 
 La **fila del ticket de la rama** (desde la 1.34.0) va en negro sobre verde claro,
@@ -1409,7 +1408,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 257 tests
+claude plugin test .                # 258 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

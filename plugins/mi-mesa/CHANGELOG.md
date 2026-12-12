@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.36.0] — 2026-12-12
+
+- **La carrera lleva el mismo fondo azul suave que la cabecera**, y el
+  pulso entero queda en azul. Los tickets, en medio, con el fondo del panel.
+  Como en la cabecera, con el tema en `auto` no se pinta.
+- **Sin las rayas de encima y de debajo de la carrera**, que ya la separa el
+  fondo: dos filas más para los tickets. Sin fondo, siguen.
+- **La pista de la carrera, a trazos** (`╴╴╴`), como la línea de una carretera.
+
 ## [1.35.0] — 2026-12-12
 
 - **El PR de cada ticket, en su fila**: `PR✓`, `PR✗`, `PR!` con cambios pedidos,
