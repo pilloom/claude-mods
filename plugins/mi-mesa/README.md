@@ -1343,6 +1343,8 @@ CLAUDE_CODE_PLUGIN_DIRS=/ruta/a/plugins/mi-mesa claude   # cargarlo desde disco
 pnpm exec tsc -p .                                       # una vez haya tipos
 ```
 
+En cada PR lo hace el CI, que los genera con `scripts/generar-tipos.sh`.
+
 El `tsconfig.json` de aquí **deja fuera `claude-code-mcp`**, que es uno de los
 tres d.ts que escribe el motor: el de los esquemas de todas las herramientas MCP
 que hubiera conectadas al guardar el mod. En una máquina con varios servidores
