@@ -16,6 +16,7 @@ import {
   trozosDeTicket,
   urlDeTicket,
   carreraDe,
+  claveDeRama,
   comandoDe,
   inicialesDe,
   envolver,
@@ -1104,4 +1105,17 @@ test('la línea del PR cuenta los checks y nunca pasa del ancho (1.32.0)', () =>
   // Sin poder leerlos no se dice «sin checks», que sería otra cosa.
   expect(linea(leerChecks('no es JSON'))).toBe(' PR #7 · abierto')
   for (let n = 0; n < 50; n++) expect(anchoEnTerminal(linea(cubos('fail', 'pending'), n))).toBeLessThanOrEqual(n)
+})
+
+test('el ticket de la rama sale de su nombre, y solo si está en la mesa (1.34.0)', () => {
+  const claves = ['LAN-27', 'LAN-2754', 'PAG-3']
+  expect(claveDeRama('LAN-2754-login', claves)).toBe('LAN-2754')
+  expect(claveDeRama('feat/lan-2754_login', claves)).toBe('LAN-2754')
+  expect(claveDeRama('LAN-27', claves)).toBe('LAN-27')
+  // Con varias, la primera de la rama y no la primera de la mesa.
+  expect(claveDeRama('PAG-3-y-LAN-27', claves)).toBe('PAG-3')
+  expect(claveDeRama('LAN-99-otro', claves)).toBeUndefined()
+  expect(claveDeRama('PLAN-27', claves)).toBeUndefined()
+  expect(claveDeRama('main', claves)).toBeUndefined()
+  expect(claveDeRama('', claves)).toBeUndefined()
 })

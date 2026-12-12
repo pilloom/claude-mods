@@ -6,6 +6,7 @@ import {
   anadirNota,
   barraDeTitulo,
   carreraDe,
+  claveDeRama,
   clavesPosibles,
   comandoDe,
   conPegados,
@@ -203,6 +204,12 @@ const PIE = { franja: '#3A3A3A', apagado: '#A0A0A0', si: '#2F7D3B', no: '#C62F35
  * blanco en uno oscuro. Sin saber cuál es, no se pinta, que siempre se lee.
  */
 const FONDO_CABECERA = { claro: '#D6EAF5', oscuro: '#17394A' } as const
+
+/**
+ * La fila del ticket de la rama actual (1.34.0). Fondo y letra dichos los dos,
+ * como en el pie: así se lee igual en un tema claro, en uno oscuro y en `auto`.
+ */
+const FILA_ACTUAL = { fondo: '#BFE3C0', letra: '#000000' } as const
 
 /** Mira si el tema es claro u oscuro, para el fondo de la cabecera. */
 async function refreshTema($: EngineInterface): Promise<void> {
@@ -2005,7 +2012,13 @@ export const register: Register = (on, options) => {
     const mirilla = await read($, vista)
     const leyendo = await read($, abierto)
     const propuesto = await read($, sugerido)
-    const { pr: deRama } = await read($, pr)
+    const { pr: deRama, donde } = await read($, pr)
+    // `donde` es «carpeta rama»: la carpeta puede llevar espacios y la rama no.
+    // Se busca en la mesa entera, no en lo filtrado.
+    const actual = claveDeRama(
+      donde.slice(donde.lastIndexOf(' ') + 1),
+      entera.hilos.flatMap(hilo => hilo.tickets.map(t => t.key)),
+    )
     const claridad = await read($, tema)
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
     const total = entera.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
@@ -2116,9 +2129,13 @@ export const register: Register = (on, options) => {
         // persona en el suyo, pleno si está en curso y lavado si no. El padre
         // que no es tuyo va como lo no empezado: es contexto, no trabajo.
         const tono = tonoDeTicket(t)
+        // El de la rama actual va en negro sobre su fondo, sin el color del
+        // dueño ni el apagado, que encima de él no se leerían (1.34.0).
+        const esActual = t.key === actual
+        const color = esActual ? FILA_ACTUAL.letra : tono.color
         const estilo = {
-          ...(tono.color ? { color: tono.color } : {}),
-          ...(tono.dim ? { dimColor: true } : {}),
+          ...(color ? { color } : {}),
+          ...(esActual ? { bold: true } : tono.dim ? { dimColor: true } : {}),
           ...(tono.italic ? { italic: true } : {}),
         }
         // La instancia de la mesa manda: `/config` es una para todos los repos.
@@ -2140,7 +2157,12 @@ export const register: Register = (on, options) => {
         const { antes, clave, despues } = trozos
         const abiertoEste = leyendo === t.key
         filas.push(
-          <Box key={`${t.contexto ? 'contexto-' : ''}${t.key}`} flexDirection="row" flexShrink={0}>
+          <Box
+            key={`${t.contexto ? 'contexto-' : ''}${t.key}`}
+            flexDirection="row"
+            flexShrink={0}
+            {...(esActual ? { backgroundColor: FILA_ACTUAL.fondo } : {})}
+          >
             {siguiente ? <Text key="siguiente">{enSangria ? '👉' : '👉 '}</Text> : null}
             {/* Un arreglo y no un Fragment: el motor dibuja el Fragment como una
                 Box en columna, y la línea se partía en tres filas. */}
@@ -2151,7 +2173,7 @@ export const register: Register = (on, options) => {
                   </Text>,
                   /* Un `Button` no tiene `color`: con color, la clave va de
                      hijo en un Text, como el glifo del ojo. */
-                  tono.color ? (
+                  color ? (
                     <Button
                       key={`abrir-${t.key}`}
                       plain
