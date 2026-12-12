@@ -11,8 +11,10 @@ claude plugin test     plugins/<nombre>
 ```
 
 Los tipos se comprueban con `tsc -p plugins/<nombre>`, pero el repo no trae
-TypeScript: si no está instalado, di que quedaron sin comprobar. Los tests
-tampoco ven cómo queda el panel bajo el ratón; eso se mira en una sesión real.
+TypeScript: si no está instalado, di que quedaron sin comprobar en local; los
+comprueba el CI en el PR, con la versión de Claude Code que fija
+`.github/workflows/ci.yml`. Ni los tests ni el CI ven cómo queda el panel bajo
+el ratón; eso se mira en una sesión real.
 
 ## Reglas del motor
 

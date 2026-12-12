@@ -42,3 +42,18 @@ claude plugin validate plugins/<nombre>   # manifiesto, marketplace y módulo
 claude plugin test     plugins/<nombre>   # los *.test.ts contra el motor
 pnpm exec tsc -p       plugins/<nombre>   # los tipos (ver el README del mod)
 ```
+
+## El CI
+
+Cada PR contra `main` pasa esos mismos tres comandos en GitHub, en dos jobs
+(`.github/workflows/ci.yml`), sin login ni secretos:
+
+- **`tests`**: `validate` y `test` de cada mod.
+- **`tipos`**: genera los tipos del motor y pasa `tsc`. El motor solo los
+  escribe en una sesión interactiva, así que `scripts/generar-tipos.sh` abre una
+  en un terminal simulado, con una clave falsa. Es un apaño: si falla con «No se
+  generaron los tipos», lo roto es el apaño y no el mod.
+
+En los PR, la versión de Claude Code está fija en el workflow
+(`CLAUDE_VERSION`); súbela ahí cuando un mod necesite una más nueva. Los lunes
+corre solo con `latest`, para ver venir lo que cambie el motor.

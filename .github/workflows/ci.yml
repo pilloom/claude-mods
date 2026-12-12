@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  # Una vez por semana, con la última versión de Claude Code: que un cambio del
+  # motor se vea aquí, y no en el PR de otra cosa.
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      claude:
+        description: Versión de Claude Code (número, stable o latest)
+        default: latest
+
+permissions:
+  contents: read
+
+env:
+  # Fija en los PR, para que ninguno se ponga rojo por una versión ajena.
+  # Subirla es un cambio como otro cualquiera, con su PR.
+  CLAUDE_VERSION: ${{ github.event_name == 'schedule' && 'latest' || inputs.claude || '2.1.346' }}
+  TYPESCRIPT_VERSION: 5.9.3
+  DISABLE_AUTOUPDATER: '1'
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar Claude Code
+        run: |
+          npm install --global "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+          claude --version
+      - name: Validar los mods
+        run: for mod in plugins/*/; do claude plugin validate "$mod"; done
+      - name: Tests de los mods
+        run: for mod in plugins/*/; do claude plugin test "$mod"; done
+
+  # Aparte de los tests porque es la mitad frágil: sacar los tipos depende de
+  # cómo arranca la sesión interactiva, que nadie promete que no cambie.
+  tipos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar Claude Code y TypeScript
+        run: |
+          npm install --global "@anthropic-ai/claude-code@$CLAUDE_VERSION" "typescript@$TYPESCRIPT_VERSION"
+          claude --version
+          tsc --version
+      - name: Generar los tipos del motor
+        run: for mod in plugins/*/; do bash scripts/generar-tipos.sh "$mod"; done
+      - name: Comprobar los tipos
+        run: for mod in plugins/*/; do tsc -p "$mod"; done
