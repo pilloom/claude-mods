@@ -1341,6 +1341,26 @@ test(
   },
 )
 
+test('«Explicar de qué va» pide la explicación sin arrancar, y la marca 👉 se queda (1.33.0)', async ($, on) => {
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  contesta(on, 'Explicar de qué va')
+  const lista = enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  leido(await $.tool.call({ tool: 'mcp__mi-mesa__siguiente', clave: 'LAN-2669' } as never))
+  await ui.press({ key: 'arrancar-LAN-2669' })
+  expect(lista).toEqual([
+    {
+      text: 'explícame de qué va el ticket LAN-2669: qué pide, por qué y qué tocaría. Solo explícalo, no lo arranques ni cambies nada',
+      asUser: true,
+    },
+  ])
+  expect(await ui.findAll({ type: 'Text', text: '👉 ' })).toHaveLength(1)
+  await ui.unmount()
+})
+
 test('el ▶️ no envía nada con Dejarlo', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)

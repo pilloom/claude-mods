@@ -13,6 +13,7 @@ import {
   envolver,
   filtrarHilos,
   fraseDeArranque,
+  fraseDeExplicar,
   GUIONES,
   leerChecks,
   leerPr,
@@ -1230,6 +1231,8 @@ async function confirmar($: EngineInterface, con: string): Promise<boolean> {
 
 /** La opción del diálogo del ▶️ que envía la frase tal cual. */
 const ARRANCA = 'Arrancar'
+/** La que pide que te cuenten el ticket, sin arrancarlo (1.33.0). */
+const EXPLICA = 'Explicar de qué va'
 /** Lo mismo para el ▶️ de una nota. */
 const ENVIA = 'Enviar'
 
@@ -1267,6 +1270,9 @@ async function abrirTicket($: EngineInterface, url: string, surface?: RenderSurf
  * al final de la frase en lugar de sustituirla. Escape, `Dejarlo` o una
  * sesión sin nadie a quien preguntar no envían nada.
  *
+ * `Explicar de qué va` envía otra frase y no arranca: la marca del siguiente
+ * se queda, porque el ticket sigue siendo una propuesta.
+ *
  * Va con `asUser`: es la orden que darías tú, y el modelo la lee como tuya y
  * no como el mensaje de un mod.
  */
@@ -1275,7 +1281,7 @@ async function arrancar($: EngineInterface, t: Pick<Ticket, 'key' | 'summary'>):
   let dicho: string
   try {
     dicho = await $.ui.ask(`¿Arrancar ${t.key}? Se enviará «${frase}». Para añadirle algo, escríbelo.`, {
-      options: [ARRANCA, 'Dejarlo'],
+      options: [ARRANCA, EXPLICA, 'Dejarlo'],
       header: 'Mi mesa',
     })
   } catch {
@@ -1283,6 +1289,10 @@ async function arrancar($: EngineInterface, t: Pick<Ticket, 'key' | 'summary'>):
   }
   const texto = dicho.trim()
   if (!texto || texto === 'Dejarlo') return
+  if (texto === EXPLICA) {
+    await $.prompt.submit({ text: fraseDeExplicar(t), asUser: true })
+    return
+  }
   await $.prompt.submit({ text: texto === ARRANCA ? frase : fraseDeArranque(plantillaArranque, t, texto), asUser: true })
   // Arrancado, ya no es una propuesta: la marca se va, también del disco.
   if ((await read($, sugerido)) === t.key) {
