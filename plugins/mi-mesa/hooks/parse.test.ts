@@ -20,6 +20,7 @@ import {
   carreraDe,
   claveDeRama,
   diasEsperando,
+  queToca,
   diasParado,
   comandoDe,
   inicialesDe,
@@ -1173,4 +1174,45 @@ test('los días en la cola se dicen desde noventa, hasta que se generó la mesa 
   expect(diasEsperando({ creado: '2026-09-13' }, '2026-12-12 10:30')).toBe(90)
   expect(diasEsperando({ creado: '2026-09-14' }, '2026-12-12')).toBeUndefined()
   expect(diasEsperando({}, '2026-12-12')).toBeUndefined()
+})
+
+test('qué toca: el PR que urge, lo que está a medias y la cola, cada uno con su porqué (1.39.0)', () => {
+  const m = parseMesa(
+    [
+      '> 🤖 **Generado** por `mi-mesa` el 2026-12-12, para **X**.',
+      '',
+      '## pagos (12)',
+      '',
+      '```',
+      '·  ✅ LAN-1     med  Media y vieja  *2026-01-01',
+      '·  ✅ LAN-2     ALTA Alta y nueva  *2026-12-01',
+      '·  ✅ LAN-3     ALTA Alta y vieja  *2026-08-30',
+      '▶  ✅ LAN-4     baja De ayer  ~2026-12-11',
+      '▶  ✅ LAN-5     baja Parado  ~2026-11-30',
+      '▶  ✅ LAN-6     baja Sin fecha',
+      '·  ✅ LAN-7     baja Con cambios pedidos  *2026-12-01',
+      '▶  ✅ LAN-8     baja Con el PR en rojo  ~2026-12-12',
+      '🚧 ✅ LAN-9     MAX  Bloqueado',
+      '▶  ✅ LAN-10    MAX  De otra persona  ~2026-01-01  → Marta',
+      '·  ✅ LAN-11    MAX  De nadie  → sin asignar',
+      '▶  📖 LAN-12    MAX  Se adelanta por sus subtareas  [1/3]',
+      '```',
+    ].join('\n'),
+    1,
+  )
+  const pr = (estado: 'falla' | 'cambios' | 'pasa') => ({ numero: 1, url: 'https://x.y/1', rama: '', titulo: '', estado })
+  const conPr = new Map([['LAN-7', pr('cambios')], ['LAN-8', pr('falla')], ['LAN-4', pr('pasa')], ['LAN-9', pr('falla')]])
+  expect(queToca(m, conPr).map(c => [c.clave, c.motivo])).toEqual([
+    ['LAN-8', 'su PR falla'],
+    ['LAN-7', 'cambios pedidos en su PR'],
+    ['LAN-5', 'a medias, 12 días parado'],
+    ['LAN-4', 'a medias'],
+    ['LAN-6', 'a medias'],
+    ['LAN-3', 'prioridad alta, 104 días en la cola'],
+    ['LAN-2', 'prioridad alta'],
+    ['LAN-1', 'prioridad media, 345 días en la cola'],
+  ])
+  // La historia con subtareas por hacer entra si lo que falla es su propio PR.
+  expect(queToca(m, new Map([['LAN-12', pr('falla')]]))[0]?.clave).toBe('LAN-12')
+  expect(queToca({ hilos: [], generated: '?' }, new Map())).toEqual([])
 })

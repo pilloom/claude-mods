@@ -30,6 +30,7 @@ import {
   parseMesa,
   parseNotas,
   prPorTicket,
+  queToca,
   quitarNota,
   quitarNotaN,
   recortar,
@@ -159,6 +160,12 @@ const sugerido = atom({ plugin: 'mi-mesa', key: 'sugerido' } as const, '')
  * tras limpiar el contexto, se vuelve a leer del disco.
  */
 const sugeridoLeido = atom({ plugin: 'mi-mesa', key: 'sugeridoLeido' } as const, false)
+/**
+ * Los que el botón «¿Qué toca ahora?» ya propuso (1.39.0), para que pulsarlo
+ * otra vez dé otro. Se guardan todos y no solo el último: si entretanto un PR se
+ * pone en rojo, ese no está aquí y sale el primero.
+ */
+const propuestos = atom({ plugin: 'mi-mesa', key: 'propuestos' } as const, [] as string[])
 /**
  * Si los últimos mensajes están plegados (1.25.0); vacío mientras no se haya
  * pulsado en esta vida del atom, y entonces manda lo guardado en `$.store`,
@@ -368,6 +375,28 @@ async function marcarSiguiente($: EngineInterface, pedida: string): Promise<stri
   // Una fila por encima, para que se vea el contexto; el dibujado recorta.
   await update($, vista, () => Math.max(0, fila - 1))
   return `${clave} quedó marcado en el panel como el siguiente.`
+}
+
+/**
+ * Lo que hace «¿Qué toca ahora?» (1.39.0): marca con el 👉 el primero de
+ * `queToca` que no haya propuesto ya, y al acabar la lista vuelve a empezar.
+ *
+ * El porqué no se guarda: el dibujado lo saca de la misma lista, y así no dice
+ * «su PR falla» cuando ya pasa.
+ */
+async function proponer($: EngineInterface): Promise<void> {
+  await refresh($)
+  const m = await read($, mesa)
+  const claves = m.hilos.flatMap(h => h.tickets.map(t => t.key))
+  const lista = queToca(m, prPorTicket((await read($, prs)).prs, claves))
+  const marcado = await read($, sugerido)
+  const vistos = await read($, propuestos)
+  const otros = lista.filter(c => c.clave !== marcado)
+  const nuevo = otros.find(c => !vistos.includes(c.clave))
+  const elegido = nuevo ?? otros[0] ?? lista[0]
+  if (!elegido) return
+  await update($, propuestos, prev => (nuevo ? [...prev, elegido.clave] : [elegido.clave]))
+  await marcarSiguiente($, elegido.clave)
 }
 
 /**
@@ -2070,6 +2099,7 @@ export const register: Register = (on, options) => {
     const actual = claveDeRama(donde.slice(donde.lastIndexOf(' ') + 1), claves)
     const conPr = prPorTicket((await read($, prs)).prs, claves)
     const claridad = await read($, tema)
+    const tocan = queToca(entera, conPr)
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
     const total = entera.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
     const cuantos = busca
@@ -2426,8 +2456,13 @@ export const register: Register = (on, options) => {
         : 'Sin pulso: pon el Jira en .mi-mesa.json o en /config y pulsa la ↻'
     // La casilla de buscar, siempre a la vista si hay algo en lo que buscar.
     const buscable = total > 0
+    // «¿Qué toca ahora?» (1.39.0). Se quita con una búsqueda puesta, que podría
+    // esconder la fila que marca; en un panel bajo, donde esa línea la necesita
+    // más la mesa; y sin nada tuyo que proponer.
+    const conToca = tocan.length > 0 && !busca && (rows === 0 || rows >= 24)
+    const motivoToca = tocan.find(c => c.clave === propuesto)?.motivo
     const cabecera =
-      2 + (deRama ? 1 : 0) + (buscable ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
+      2 + (conToca ? 1 : 0) + (deRama ? 1 : 0) + (buscable ? 1 : 0) + (marcador.length > 0 ? 1 : 0) + (m.error ? 1 : 0) + (reg.error ? 1 : 0) + (reg.aviso ? 1 : 0) + (pista || motivo ? 1 : 0)
     /**
      * La carrera de la semana, al pie de la mesa: tres filas —cifras, flechas
      * y pista—, más la raya que la separa si no hay fondo, que salen de la ventana de la mesa,
@@ -2749,6 +2784,31 @@ export const register: Register = (on, options) => {
                   }}
                 />
               ) : null}
+            </Box>
+          ) : null}
+          {/* Un solo botón para las dos cosas: proponer y, ya propuesto, dar
+              otro. Si el marcado lo puso Claude y no está en la lista, no hay
+              porqué que dar y sigue la pregunta. */}
+          {conToca ? (
+            <Box key="toca" flexDirection="row" flexShrink={0}>
+              <Button
+                key="que-toca"
+                plain
+                label={motivoToca === undefined ? '¿Qué toca ahora?' : 'Proponer otro ticket'}
+                hover={{ scope: 'toca', color: 'cyan' }}
+                onPress={() => {
+                  void proponer($).catch(() => {})
+                }}
+              >
+                <Text>
+                  {recortar(
+                    motivoToca === undefined
+                      ? '🎯 ¿Qué toca ahora?'
+                      : `👉 ${propuesto} · ${motivoToca}${tocan.length > 1 ? ' · ¿otro?' : ''}`,
+                    width,
+                  )}
+                </Text>
+              </Button>
             </Box>
           ) : null}
           {/* La línea de la cuenta, y en su borde las dos flechas cuando sobra

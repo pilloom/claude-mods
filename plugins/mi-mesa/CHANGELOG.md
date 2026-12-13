@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.39.0] — 2026-12-12
+
+- **«🎯 ¿Qué toca ahora?»**, un botón encima de la cuenta que propone uno de tus
+  tickets, lo marca con el 👉 y dice por qué. Primero los que tienen el PR en rojo
+  o con cambios pedidos, luego lo que está a medias, del más parado al menos, y al
+  final la cola, por prioridad y antigüedad. Otra pulsación propone otro. Son
+  reglas fijas: no pregunta a Claude ni gasta tokens.
+
 ## [1.38.0] — 2026-12-12
 
 - **Los que llevan mucho sin empezar también lo dicen**: `104d`, apagado, en los
