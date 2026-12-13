@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.39.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.40.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 🎯 ¿Qué toca ahora?
@@ -638,6 +638,22 @@ bajo la cuenta **antes de pulsar**, y la `↻` lo repite en vez de preguntar:
 confirmar algo que va a fallar es pulsar dos veces para enterarse. Ese aviso se
 recalcula en cada ciclo de 15 s y se va solo al arreglarlo; el rojo de «lo que
 falló la última vez» es otro, y lo cambia la siguiente regeneración.
+
+### Se pone al día sola
+
+Si la mesa **es de otro día**, se regenera sola (desde la 1.40.0): al abrir la
+sesión, o con **el primer mensaje del día** si la sesión se quedó abierta de ayer.
+No pregunta, y la barra del título dice `REGENERANDO…` mientras tanto. La sesión
+no espera a Jira.
+
+- **Solo la que ya escribió el generador del mod.** La primera de un repo, y la
+  que escribe un guion, siguen pidiendo la `↻`: correr un guion es ejecutar código
+  del repo. Una mesa versionada tampoco se toca.
+- **Un intento al día por sesión.** Si Jira falla, el error sale en rojo, se queda
+  la mesa de antes y no insiste; para reintentar, la `↻`.
+- Dentro del mismo día no se regenera: lo que cambie en Jira por la tarde sigue
+  necesitando la `↻`, o que Claude use la herramienta `mesa`.
+- Se apaga con **«Mesa al día sola»** en `/config` → mi-mesa.
 
 ### Que Claude la regenere
 
@@ -1479,7 +1495,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 267 tests
+claude plugin test .                # 271 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

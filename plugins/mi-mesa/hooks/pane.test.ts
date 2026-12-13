@@ -2805,3 +2805,59 @@ test('sin nada tuyo que proponer no sale «¿Qué toca ahora?» (1.39.0)', async
   expect(await ui.find({ type: 'Button', key: 'que-toca' })).toBeUndefined()
   await ui.unmount()
 })
+
+/** La mesa de ayer como la deja el generador del mod, y las veces que se le pidió algo a Jira. */
+function mesaDeAyer(on: On, texto = '> 🤖 **Generado** por `mi-mesa` el 2000-01-01, para **X**.\n\n## a (1)\n\n```\n·  ✅ ABC-77    med  De ayer\n```\n', status = 200) {
+  const disco = ficheros(on, ROOT, texto)
+  sinGit(on)
+  abre(on)
+  // El mod pregunta la hora al motor, y en un test no la contesta nadie.
+  on('clock.now', async () => ({ value: Date.now() }))
+  return { disco, pedidas: conJiraFalso(on, status), preguntas: contesta(on, 'Dejarlo') }
+}
+
+const unRato = () =>
+  new Promise<void>(r => (globalThis as unknown as { setTimeout: (f: () => void, ms: number) => void }).setTimeout(r, 60))
+
+test('la mesa de otro día se regenera sola al abrir la sesión, sin preguntar y una vez (1.40.0)', { options: CON_JIRA }, async ($, on) => {
+  const { disco, pedidas, preguntas } = mesaDeAyer(on)
+  enviados(on)
+  await arranca($, on, ROOT)
+  await unRato()
+  expect(disco.get(MESA_FILE)).toContain('ABC-1')
+  expect(disco.get(MESA_FILE)).not.toContain('ABC-77')
+  expect(preguntas).toEqual([])
+  // Ya es de hoy: el primer mensaje no la vuelve a pedir.
+  const veces = pedidas.length
+  await $.prompt.submit({ text: 'hola' } as never)
+  await unRato()
+  expect(pedidas.length).toBe(veces)
+})
+
+test('con la sesión abierta de ayer la pone al día el primer mensaje, y si Jira falla no insiste (1.40.0)', { options: CON_JIRA }, async ($, on) => {
+  const { disco, pedidas } = mesaDeAyer(on, undefined, 401)
+  enviados(on)
+  await $.prompt.submit({ text: 'hola' } as never)
+  await unRato()
+  const veces = pedidas.length
+  expect(veces).toBeGreaterThan(0)
+  expect(disco.get(MESA_FILE)).toContain('ABC-77')
+  await $.prompt.submit({ text: 'otra' } as never)
+  await unRato()
+  expect(pedidas.length).toBe(veces)
+})
+
+test('la mesa que escribió un guion no se regenera sola (1.40.0)', { options: CON_JIRA }, async ($, on) => {
+  const { disco, pedidas } = mesaDeAyer(on, MD)
+  await arranca($, on, ROOT)
+  await unRato()
+  expect(pedidas).toEqual([])
+  expect(disco.get(MESA_FILE)).toEqual(MD)
+})
+
+test('con «Mesa al día sola» apagada no se toca (1.40.0)', { options: { ...CON_JIRA, mesaAlDia: false } }, async ($, on) => {
+  const { pedidas } = mesaDeAyer(on)
+  await arranca($, on, ROOT)
+  await unRato()
+  expect(pedidas).toEqual([])
+})
