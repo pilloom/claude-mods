@@ -42,7 +42,7 @@ import {
   textoDeNota,
 } from './parse'
 import type { Borrada } from './parse'
-import { activos, generar, problemaDeConfig } from './generador'
+import { activos, fechaLocal, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
 import {
@@ -660,6 +660,8 @@ async function resolverJira($: EngineInterface, fresco = false): Promise<Resuelt
  * esté encendido. Apagado, la pista es la de siempre aunque la mesa los traiga.
  */
 let conNombres = false
+/** «Mesa al día sola» de `/config` (1.40.0): encendida salvo que se apague. */
+let alDiaSola = true
 
 /**
  * La URL de Jira de `/config`, aunque no haya proyecto: basta para que la
@@ -987,6 +989,50 @@ async function regenerarPorClaude($: EngineInterface): Promise<string> {
     const m = await read($, mesa)
     const tickets = m.hilos.reduce((n, h) => n + h.tickets.filter(t => !t.contexto).length, 0)
     return `Mesa regenerada con el generador de mi-mesa: ${tickets} tickets en ${m.hilos.length} hilos, en ${MESA_FILE}.`
+  } finally {
+    pulsada = false
+  }
+}
+
+/** El repo y el día en que ya se intentó poner la mesa al día: uno al día, salga o no. */
+let puestaAlDia = ''
+
+/**
+ * Regenera la mesa si es de otro día (1.40.0): al abrir la sesión y con el
+ * primer mensaje del día, para la sesión que se queda abierta de un día a otro.
+ * No va en el ciclo de 15 s: ahí saltaría a medianoche, y por la mañana la mesa
+ * ya sería vieja con la fecha de hoy.
+ *
+ * Sin diálogo, porque solo repite lo que ya aceptaste: la mesa que hay la
+ * escribió el generador del mod. La primera de un repo, y la que escribe un
+ * guion —que es ejecutar código—, siguen pidiendo la ↻.
+ *
+ * Un intento al día: sin red, reintentar en cada mensaje sería un minuto de
+ * espera y el mismo error cada vez. La ↻ sigue ahí.
+ */
+async function ponerAlDia($: EngineInterface): Promise<void> {
+  if (!alDiaSola) return
+  const { root } = await repoOf($)
+  const hoy = fechaLocal(new Date(await $.clock.now()))
+  const vuelta = `${root} ${hoy}`
+  if (puestaAlDia === vuelta) return
+  // Del disco: puede haberla regenerado otra sesión de este repo.
+  await refresh($)
+  const m = await read($, mesa)
+  const dia = /^\d{4}-\d{2}-\d{2}/u.exec(m.generated)?.[0]
+  if (m.error || m.generador !== 'mi-mesa' || dia === undefined || dia >= hoy) return
+  // Versionada no se escribe, y decirlo en rojo cada mañana sin haberlo pedido sobra.
+  if (await mesaEnGit($, root)) return
+  // Entre esta línea y la siguiente no puede haber esperas: ver `pulsada`.
+  if (pulsada || puestaAlDia === vuelta) return
+  pulsada = true
+  puestaAlDia = vuelta
+  try {
+    await refreshGuion($, m.generador, true)
+    const prev = await read($, regen)
+    if (prev.fase !== 'quieto' || prev.aviso || !prev.interno) return
+    const { cfg } = await resolverJira($)
+    if (cfg) await escribirMesa($, root, cfg)
   } finally {
     pulsada = false
   }
@@ -1789,6 +1835,7 @@ export const register: Register = (on, options) => {
   configurado = typeof options.generador === 'string' ? options.generador.trim() : undefined
   personal = opcionesDe(options)
   conNombres = options.carreraConNombres === true
+  alDiaSola = options.mesaAlDia !== false
   // Ya reducida a su sitio: la URL pegada del navegador también abre tickets.
   jiraBase = personal.url || undefined
   plantillaArranque = typeof options.fraseArrancar === 'string' ? options.fraseArrancar : undefined
@@ -1921,6 +1968,8 @@ export const register: Register = (on, options) => {
     // sin post-it y sin guion, el panel abría con «No hay docs/MI-MESA.md» en
     // rojo en cada sesión. `/mi-mesa` lo sigue abriendo a mano en cualquiera.
     void abrirSiToca($).catch(() => {})
+    // Sin `await`: Jira puede tardar, y la sesión no espera a la mesa.
+    void ponerAlDia($).catch(() => {})
     return next(e)
   })
 
@@ -1960,6 +2009,7 @@ export const register: Register = (on, options) => {
         () => {},
       )
     }
+    void ponerAlDia($).catch(() => {})
     return next(e)
   })
 

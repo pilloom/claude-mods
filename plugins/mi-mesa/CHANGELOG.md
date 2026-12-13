@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.40.0] — 2026-12-12
+
+- **La mesa se pone al día sola**: si es de otro día, se regenera al abrir la
+  sesión o con el primer mensaje del día, sin preguntar. Solo la que ya escribió
+  el generador del mod; la primera de un repo y la de un guion siguen con la `↻`.
+  Un intento al día por sesión. Se apaga con **«Mesa al día sola»** en `/config`.
+
 ## [1.39.0] — 2026-12-12
 
 - **«🎯 ¿Qué toca ahora?»**, un botón encima de la cuenta que propone uno de tus
