@@ -82,6 +82,7 @@ export type Issue = {
     summary?: string
     labels?: string[]
     updated?: string
+    created?: string
     priority?: { name?: string } | null
     status?: { statusCategory?: { key?: string } } | null
     issuetype?: { name?: string; subtask?: boolean; hierarchyLevel?: number } | null
@@ -413,6 +414,24 @@ export function movidoDe(issue: Issue): string | undefined {
 }
 
 /**
+ * El día en que se creó un ticket sin empezar (1.38.0), para que el panel diga
+ * cuánto lleva esperando; nada si no se puede decir.
+ *
+ * Es la creación y no el `updated`: a un ticket de la cola le cambian la
+ * etiqueta o la prioridad sin que nadie lo empiece, y eso no acorta la espera.
+ *
+ * Si alguna de sus subtareas ya arrancó, no espera: está empezado por debajo,
+ * aunque nadie le haya cambiado el estado al padre.
+ */
+export function creadoDe(issue: Issue): string | undefined {
+  const f = issue.fields
+  const sinEmpezar = (s: { statusCategory?: { key?: string } } | null | undefined) => s?.statusCategory?.key === 'new'
+  if (!sinEmpezar(f.status) || (f.subtasks ?? []).some(s => !sinEmpezar(s.fields?.status))) return undefined
+  const at = Date.parse(f.created ?? '')
+  return Number.isNaN(at) ? undefined : fechaLocal(new Date(at))
+}
+
+/**
  * Una línea de ticket, en el formato que lee `leerTicket` de `parse.ts`:
  * `marca tipo clave prioridad resumen [hechas/total] ↑PADRE +hilos → quién`.
  *
@@ -421,7 +440,8 @@ export function movidoDe(issue: Issue): string | undefined {
  * 1.15.0 no casa esa marca y se salta la línea, sin perder ninguna tuya.
  *
  * `~AAAA-MM-DD` es el último movimiento de lo que está en curso (1.37.0), detrás
- * del `↑PADRE`: ver `movidoDe`.
+ * del `↑PADRE`: ver `movidoDe`. En su sitio, `*AAAA-MM-DD` es cuándo se creó lo
+ * que está sin empezar (1.38.0): ver `creadoDe`. Nunca van los dos.
  *
  * El `[2/4]` y el `↑PADRE` van en la cola y no en una columna nueva por lo
  * mismo: un panel viejo los deja pegados al resumen, pero lee la línea.
@@ -453,9 +473,10 @@ export function lineaDe(
   const progreso = progresoDe(issue)
   const padre = padreDe(issue)
   const movido = como.fantasma ? undefined : movidoDe(issue)
+  const creado = como.fantasma ? undefined : creadoDe(issue)
   return (
     `${marca} ${emojiDeTipo(issue)} ${issue.key.padEnd(9)} ${prioridadCorta(f.priority?.name).padEnd(4)} ` +
-    `${recortarTexto(f.summary, TITULO_MAX)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}${movido ? `  ~${movido}` : ''}` +
+    `${recortarTexto(f.summary, TITULO_MAX)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}${movido ? `  ~${movido}` : ''}${creado ? `  *${creado}` : ''}` +
     `${otros.length ? `  +${otros.join(',')}` : ''}${quien}`
   )
 }
@@ -644,7 +665,7 @@ export function consultas(cfg: ConfigJira, campoTeam: number | undefined, desde:
   }
 }
 
-const CAMPOS_MESA = ['summary', 'labels', 'updated', 'priority', 'status', 'issuetype', 'assignee', 'parent', 'subtasks']
+const CAMPOS_MESA = ['summary', 'labels', 'updated', 'created', 'priority', 'status', 'issuetype', 'assignee', 'parent', 'subtasks']
 /** Los de las subtareas pedidas por su padre: los de la mesa y quién las creó. */
 const CAMPOS_HIJAS = [...CAMPOS_MESA, 'reporter']
 /** Claves por consulta en un `parent in (…)`: un JQL largo Jira lo rechaza. */

@@ -108,14 +108,17 @@ const PADRE = /\s{2,}↑([A-Z][A-Z0-9_]*-\d+)$/u
 /** Cuándo se movió por última vez, si está en curso: `~2026-11-30` (desde la 1.37.0). */
 const MOVIDO = /\s{2,}~(\d{4}-\d{2}-\d{2})$/u
 
+/** Cuándo se creó, si está sin empezar: `*2026-09-30` (desde la 1.38.0). */
+const CREADO = /\s{2,}\*(\d{4}-\d{2}-\d{2})$/u
+
 /** Cuántas de sus subtareas están hechas: `[2/4]` (desde la 1.15.0). */
 const PROGRESO = /\s{2,}\[(\d+)\/(\d+)\]$/u
 
 /**
  * Separa de la cola de la línea lo que no es el resumen, de derecha a
- * izquierda: `resumen [hechas/total] ↑PADRE ~movido +hilos → quién`.
+ * izquierda: `resumen [hechas/total] ↑PADRE ~movido|*creado +hilos → quién`.
  */
-function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso' | 'movido'> {
+function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso' | 'movido' | 'creado'> {
   let resto = cola
   // El formato de un solo espacio solo en la línea que no trae ninguna columna
   // con dos: si los hay, la línea es de las nuevas, y un `+` o un `→` tras un
@@ -129,6 +132,8 @@ function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'ow
   if (otherThreads) resto = resto.replace(conHilos, '')
   const movido = MOVIDO.exec(resto)?.[1]
   if (movido !== undefined) resto = resto.replace(MOVIDO, '')
+  const creado = CREADO.exec(resto)?.[1]
+  if (creado !== undefined) resto = resto.replace(CREADO, '')
   const padre = PADRE.exec(resto)?.[1]
   if (padre !== undefined) resto = resto.replace(PADRE, '')
   const p = PROGRESO.exec(resto)
@@ -142,6 +147,7 @@ function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'ow
     ...(padre === undefined ? {} : { padre }),
     ...(progreso && progreso.total > 0 ? { progreso } : {}),
     ...(movido === undefined ? {} : { movido }),
+    ...(creado === undefined ? {} : { creado }),
   }
 }
 
@@ -871,9 +877,26 @@ export const DIAS_ESTANCADO = 7
  * saldría parado todo, también lo que se movió ayer.
  */
 export function diasParado(t: Pick<Ticket, 'movido'>, generada: string): number | undefined {
-  const dia = (s: string | undefined) => Date.parse(`${/^\d{4}-\d{2}-\d{2}/u.exec(s ?? '')?.[0] ?? ''}T00:00:00Z`)
-  const dias = Math.round((dia(generada) - dia(t.movido)) / 86_400_000)
+  const dias = diasEntre(t.movido, generada)
   return dias >= DIAS_ESTANCADO ? dias : undefined
+}
+
+/**
+ * Desde cuántos días en la cola se dice: tres meses. Con uno lo llevaba el 85 %
+ * de una mesa de verdad, y una marca que está en todas partes no dice nada.
+ */
+export const DIAS_ESPERANDO = 90
+
+/** Los días que lleva esperando uno sin empezar (1.38.0), si ya son para decirlo. */
+export function diasEsperando(t: Pick<Ticket, 'creado'>, generada: string): number | undefined {
+  const dias = diasEntre(t.creado, generada)
+  return dias >= DIAS_ESPERANDO ? dias : undefined
+}
+
+/** Días naturales entre dos fechas; `NaN` si falta una, que no pasa ningún umbral. */
+function diasEntre(desde: string | undefined, hasta: string): number {
+  const dia = (s: string | undefined) => Date.parse(`${/^\d{4}-\d{2}-\d{2}/u.exec(s ?? '')?.[0] ?? ''}T00:00:00Z`)
+  return Math.round((dia(hasta) - dia(desde)) / 86_400_000)
 }
 
 /** ¿Es tu dorsal? El guion lo marca con `Tú` en `nombres`. */

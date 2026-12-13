@@ -2731,3 +2731,28 @@ test('un ticket en curso parado lleva sus días en la fila, y los botones no se 
   expect((await ancho('LAN-11')) - (await ancho('LAN-10'))).toBe(4)
   await ui.unmount()
 })
+
+test('uno que lleva más de tres meses sin empezar lo dice apagado, no en ámbar (1.38.0)', async ($, on) => {
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-12-12, para **X**.',
+    '',
+    '## pagos (3)',
+    '',
+    '```',
+    '▶  ✅ LAN-10    med  A medias  ~2026-11-30',
+    '·  ✅ LAN-11    med  En la cola  *2026-08-30',
+    '·  ✅ LAN-12    med  Reciente  *2026-10-01',
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  const espera = (await ui.find({ type: 'Text', text: ' 104d' }))?.props
+  expect(espera).toMatchObject({ dimColor: true })
+  expect(espera?.color).toBeUndefined()
+  expect((await ui.find({ type: 'Text', text: ' 12d' }))?.props).toMatchObject({ color: 'warning' })
+  expect(await ui.findAll({ type: 'Text', text: /^ \d+d$/ })).toHaveLength(2)
+  await ui.unmount()
+})

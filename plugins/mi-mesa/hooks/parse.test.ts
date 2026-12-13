@@ -19,6 +19,7 @@ import {
   urlDeTicket,
   carreraDe,
   claveDeRama,
+  diasEsperando,
   diasParado,
   comandoDe,
   inicialesDe,
@@ -1165,4 +1166,11 @@ test('los días parado se cuentan hasta que se generó la mesa, y desde una sema
   expect(diasParado({ movido: '2026-12-06' }, '2026-12-12')).toBeUndefined()
   expect(diasParado({}, '2026-12-12')).toBeUndefined()
   expect(diasParado({ movido: '2026-11-30' }, '?')).toBeUndefined()
+})
+
+test('los días en la cola se dicen desde noventa, hasta que se generó la mesa (1.38.0)', () => {
+  expect(diasEsperando({ creado: '2026-08-30' }, '2026-12-12')).toBe(104)
+  expect(diasEsperando({ creado: '2026-09-13' }, '2026-12-12 10:30')).toBe(90)
+  expect(diasEsperando({ creado: '2026-09-14' }, '2026-12-12')).toBeUndefined()
+  expect(diasEsperando({}, '2026-12-12')).toBeUndefined()
 })
