@@ -3,8 +3,10 @@
 ## [1.41.0] — 2026-12-12
 
 - **Limpiar los tickets viejos**: pulsar los días en gris de uno tuyo —`104d`—
-  pregunta qué hacer con él: *Sigue valiendo*, *Cerrarlo en Jira* o *Abrirlo en
-  Jira*. `/mi-mesa viejos` los repasa todos, del más viejo al más nuevo.
+  pregunta qué hacer con él. **Primero se analiza**: Claude mira de qué va y si
+  sigue vigente, caducó, ya no tiene caso o ya se hizo en otro ticket. Solo
+  después se ofrece cerrarlo. `/mi-mesa viejos` lo hace de cinco en cinco, del
+  más viejo al más nuevo.
 - **Cerrarlo escribe en Jira**, y es lo único que el mod escribe ahí: antes mira
   cómo está el ticket, enseña su título y te hace elegir el estado. Si tu flujo
   pide rellenar algo para cerrarlo, te manda a hacerlo en Jira.

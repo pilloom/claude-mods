@@ -1806,3 +1806,23 @@ export function queToca(m: Pick<Mesa, 'hilos' | 'generated'>, prs: ReadonlyMap<s
   })
   return lista.map(({ clave, motivo }) => ({ clave, motivo }))
 }
+
+/**
+ * Lo que se le pide a Claude antes de cerrar tickets viejos (1.41.0): de qué va
+ * cada uno y si sigue teniendo sentido, con pruebas y sin tocar nada.
+ *
+ * Van solo las claves, como en `fraseDeExplicar`: el título lo escribe cualquiera
+ * y la frase llega a Claude como tuya.
+ */
+export function fraseDeAnalizar(claves: readonly string[]): string {
+  const uno = claves.length === 1
+  return [
+    uno
+      ? `analiza si el ticket ${claves[0]} todavía tiene sentido, que lleva mucho sin empezar.`
+      : `analiza si estos tickets todavía tienen sentido, que llevan mucho sin empezar: ${claves.join(', ')}.`,
+    `${uno ? 'Dime' : 'De cada uno, dime'} de qué va y compruébalo en el código, en git y en los demás tickets de Jira:`,
+    'si sigue vigente, si caducó, si ya no tiene caso o si ya se hizo en otro ticket o PR, y en cuál.',
+    `Acaba con un veredicto${uno ? '' : ' por ticket'}, en qué te basas y qué harías; si algo no lo pudiste comprobar, dilo.`,
+    'Solo analiza: no cambies nada en el código ni en Jira. Lo que se cierre lo decido yo después, en la mesa',
+  ].join(' ')
+}

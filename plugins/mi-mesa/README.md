@@ -1147,18 +1147,27 @@ Pulsar esos días en gris, en un ticket tuyo, pregunta qué hacer con él (desde
 
 ```
 LAN-1899 «Configurar por ciudad los parámetros…» lleva 104 días sin empezar. ¿Qué hacemos?
-  Sigue valiendo · Cerrarlo en Jira · Abrirlo en Jira · Dejarlo
+  Analizarlo · Sigue valiendo · Abrirlo en Jira · Dejarlo
 ```
 
-**`/mi-mesa viejos`** los repasa todos seguidos, del más viejo al más nuevo. Se
-para con *Parar aquí* o con escape, y lo ya decidido se queda.
-
+- **Analizarlo** le pide a Claude que diga de qué va y que compruebe, en el
+  código, en git y en los demás tickets, si sigue vigente, si caducó, si ya no
+  tiene caso o si ya se hizo en otro. Acaba con un veredicto y no cambia nada.
+- **Cerrarlo en Jira** ocupa el sitio de *Analizarlo* **cuando ya se analizó**: al
+  volver a pulsar los días. Un ticket viejo puede seguir haciendo falta, y por los
+  días no se sabe. Pregunta otra vez, con el título que tiene ahora en Jira y los
+  estados de hecho de su flujo, para que elijas. Al acabar, la mesa se regenera.
 - **Sigue valiendo** le quita los días durante noventa. Después vuelven, con la
   cuenta entera. Se guarda en tu equipo (`$.store`), no en Jira ni en el repo.
-- **Cerrarlo en Jira** pregunta otra vez, con el título que tiene ahora en Jira y
-  los estados de hecho de su flujo, para que elijas. Al acabar, la mesa se
-  regenera.
 - **Abrirlo en Jira** lo abre y vuelve a preguntar por el mismo.
+
+**`/mi-mesa viejos`** hace lo mismo por tandas: la primera vez ofrece analizar los
+cinco más viejos en una sola petición, y la segunda los repasa uno a uno para
+decidir. Se para con *Parar aquí* o con escape, y lo ya decidido se queda. Qué se
+analizó se olvida al limpiar el contexto, que es donde estaba el veredicto.
+
+El análisis **sí gasta tokens**: Claude lee Jira y el código. Para leer Jira
+necesita su propia herramienta, que este mod no trae; sin ella lo dirá.
 
 ⚠️ **Cerrar es lo único que el mod escribe en Jira**, y lo ve tu equipo. No cierra:
 

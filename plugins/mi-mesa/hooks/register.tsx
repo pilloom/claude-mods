@@ -18,6 +18,7 @@ import {
   diasParado,
   envolver,
   filtrarHilos,
+  fraseDeAnalizar,
   fraseDeArranque,
   fraseDeExplicar,
   CAMPOS_PRS,
@@ -176,6 +177,13 @@ const propuestos = atom({ plugin: 'mi-mesa', key: 'propuestos' } as const, [] as
  */
 const vigentes = atom({ plugin: 'mi-mesa', key: 'vigentes' } as const, null as Record<string, string> | null)
 const VIGENTES = 'vigentes'
+/**
+ * Los viejos que ya se mandaron analizar (1.41.0): solo esos se ofrecen a
+ * cerrar. Se vacía al limpiar el contexto, que es donde estaba el análisis.
+ */
+const analizados = atom({ plugin: 'mi-mesa', key: 'analizados' } as const, [] as string[])
+/** Cuántos se analizan de una vez: cada uno es leer código y Jira, y más no se leen con calma. */
+const TANDA = 5
 /**
  * Si los últimos mensajes están plegados (1.25.0); vacío mientras no se haya
  * pulsado en esta vida del atom, y entonces manda lo guardado en `$.store`,
@@ -1410,6 +1418,7 @@ async function arrancar($: EngineInterface, t: Pick<Ticket, 'key' | 'summary'>):
   }
 }
 
+const ANALIZA = 'Analizarlo'
 const VALE = 'Sigue valiendo'
 const CIERRA = 'Cerrarlo en Jira'
 const ABRE = 'Abrirlo en Jira'
@@ -1457,7 +1466,38 @@ async function cerrarEnJira($: EngineInterface, cfg: ConfigJira, clave: string):
 let repasando = false
 
 /**
+ * Le pide a Claude que mire si siguen teniendo sentido. Solo lo pide: el
+ * veredicto sale en la conversación, y decidir con él delante es cosa tuya.
+ */
+async function analizar($: EngineInterface, claves: readonly string[]): Promise<void> {
+  await $.prompt.submit({ text: fraseDeAnalizar(claves), asUser: true })
+  await update($, analizados, prev => [...new Set([...prev, ...claves])])
+}
+
+/**
+ * Lo que hace `/mi-mesa viejos`: con alguno ya analizado, el repaso de esos; si
+ * no, ofrece analizar la tanda de los más viejos.
+ */
+async function limpiarViejos($: EngineInterface, lista: readonly Viejo[]): Promise<void> {
+  const ya = await read($, analizados)
+  const listos = lista.filter(t => ya.includes(t.clave))
+  if (listos.length > 0) return repasar($, listos)
+  const claves = lista.slice(0, TANDA).map(t => t.clave)
+  const si = claves.length === 1 ? 'Analizarlo' : 'Analizarlos'
+  const dicho = await preguntar(
+    $,
+    `¿Que Claude analice si todavía tienen sentido ${claves.join(', ')}? Son los más viejos de ${lista.length}. Después, «/mi-mesa viejos» otra vez para decidir.`,
+    [si, 'Dejarlo'],
+  )
+  if (dicho === si) await analizar($, claves)
+}
+
+/**
  * Pregunta uno a uno qué hacer con los tickets viejos (1.41.0).
+ *
+ * «Cerrarlo» solo sale en los ya analizados: un ticket viejo puede seguir
+ * haciendo falta, y por los días no se sabe. Antes de eso, en su sitio, sale
+ * «Analizarlo», que acaba el repaso porque lo que sigue es leer a Claude.
  *
  * Escape, «Parar aquí» o cualquier texto libre acaban el repaso. La mesa se
  * regenera una vez al final y no tras cada cierre: son varias consultas a Jira.
@@ -1476,7 +1516,8 @@ async function repasar($: EngineInterface, lista: readonly Viejo[]): Promise<voi
     const parar = lista.length > 1 ? 'Parar aquí' : 'Dejarlo'
     for (const [i, t] of lista.entries()) {
       const url = urlDeTicket(m.jira ?? jiraBase, t.clave)
-      const opciones = [VALE, ...(mismo ? [CIERRA] : []), ...(url ? [ABRE] : []), parar]
+      const analizado = (await read($, analizados)).includes(t.clave)
+      const opciones = [...(!analizado ? [ANALIZA] : mismo ? [CIERRA] : []), VALE, ...(url ? [ABRE] : []), parar]
       const cuenta = lista.length > 1 ? ` (${i + 1} de ${lista.length})` : ''
       const pregunta = `${t.clave} «${recortar(t.resumen, 120).trim()}» lleva ${t.dias} días sin empezar. ¿Qué hacemos?${cuenta}`
       let dicho = await preguntar($, pregunta, opciones)
@@ -1491,7 +1532,10 @@ async function repasar($: EngineInterface, lista: readonly Viejo[]): Promise<voi
         await $.store.set(VIGENTES, ahora)
         await update($, vigentes, () => ahora)
         valen++
-      } else if (dicho === CIERRA && mismo && cfg) {
+      } else if (dicho === ANALIZA && !analizado) {
+        await analizar($, [t.clave])
+        break
+      } else if (dicho === CIERRA && analizado && mismo && cfg) {
         if (await cerrarEnJira($, cfg, t.clave)) cerrados++
       } else break
     }
@@ -2097,8 +2141,8 @@ export const register: Register = (on, options) => {
         await openPane($)
         const lista = viejos(await read($, mesa), (await read($, vigentes)) ?? (await vigentesGuardados($)))
         if (lista.length === 0) return { text: `No tienes tickets con ${DIAS_ESPERANDO} días o más sin empezar.` }
-        void repasar($, lista).catch(() => {})
-        return { text: `${lista.length} tickets con ${DIAS_ESPERANDO} días o más sin empezar, del más viejo al más nuevo.` }
+        void limpiarViejos($, lista).catch(() => {})
+        return { text: `${lista.length} con ${DIAS_ESPERANDO} días o más sin empezar.` }
       }
       const pedido = pedidoSupervision(args)
       if (!pedido) return { text: 'Uso: /mi-mesa abre el panel; /mi-mesa supervision [on|off|auto] cambia el modo de este repo; /mi-mesa viejos repasa los que llevan mucho sin empezar.' }
