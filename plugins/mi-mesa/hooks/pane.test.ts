@@ -1357,7 +1357,8 @@ test('«Explicar de qué va» pide la explicación sin arrancar, y la marca 👉
       asUser: true,
     },
   ])
-  expect(await ui.findAll({ type: 'Text', text: '👉 ' })).toHaveLength(1)
+  // Solo la de la fila: la línea de «¿Qué toca ahora?» también empieza por 👉.
+  expect(await ui.findAll({ type: 'Text', text: /^👉 $/u })).toHaveLength(1)
   await ui.unmount()
 })
 
@@ -2754,5 +2755,53 @@ test('uno que lleva más de tres meses sin empezar lo dice apagado, no en ámbar
   expect(espera?.color).toBeUndefined()
   expect((await ui.find({ type: 'Text', text: ' 12d' }))?.props).toMatchObject({ color: 'warning' })
   expect(await ui.findAll({ type: 'Text', text: /^ \d+d$/ })).toHaveLength(2)
+  await ui.unmount()
+})
+
+test('«¿Qué toca ahora?» marca uno y dice por qué, y otra pulsación da otro (1.39.0)', async ($, on) => {
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-12-12, para **X**.',
+    '',
+    '## pagos (3)',
+    '',
+    '```',
+    '·  ✅ LAN-10    ALTA En la cola  *2026-12-01',
+    '▶  ✅ LAN-11    med  Parado  ~2026-11-30',
+    '▶  ✅ LAN-12    med  De otra persona  ~2026-01-01  → Marta',
+    '```',
+  ].join('\n')
+  const disco = ficheros(on, ROOT, md)
+  sinGit(on)
+  abre(on)
+  const lista = enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  const dice = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+  expect(await dice(/¿Qué toca ahora\?/)).toBe(true)
+  await ui.press({ key: 'que-toca' })
+  expect(await dice(/^👉 LAN-11 · a medias, 12 días/u)).toBe(true)
+  expect(await ui.findAll({ type: 'Text', text: /^👉 $/u })).toHaveLength(1)
+  expect(JSON.parse(disco.get(`${ROOT}/.mi-mesa.local.json`) ?? '{}')).toMatchObject({ siguiente: 'LAN-11' })
+  await ui.press({ key: 'que-toca' })
+  expect(await dice(/^👉 LAN-10 · prioridad alta/u)).toBe(true)
+  // Se acabó la lista: vuelve a empezar.
+  await ui.press({ key: 'que-toca' })
+  expect(await dice(/^👉 LAN-11 · /u)).toBe(true)
+  // Solo propone: no manda nada a Claude.
+  expect(lista).toEqual([])
+  // En un panel bajo la línea es para la mesa.
+  await ui.redraw(montado(20).props)
+  expect(await ui.find({ type: 'Button', key: 'que-toca' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('sin nada tuyo que proponer no sale «¿Qué toca ahora?» (1.39.0)', async ($, on) => {
+  ficheros(on, ROOT, MD.replace('▶  LAN-2669  ALTA La limpieza de tokens FCM muertos borra en auth y el…  +token-fcm-dos-almacenes', '▶  LAN-2669  ALTA De otra persona  → Marta'))
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  expect(await ui.find({ type: 'Text', text: /LAN-2669/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'que-toca' })).toBeUndefined()
   await ui.unmount()
 })

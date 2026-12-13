@@ -1700,3 +1700,73 @@ export function ordenesParaAbrir(url: string, sistema?: { sysname: string; relea
   if (sistema.sysname === 'Linux') return /microsoft|wsl/iu.test(sistema.release) ? wsl : linux
   return [...linux, ...mac]
 }
+
+/** De la prioridad más alta a la más baja, como las abrevia la mesa; la que no está, al final. */
+const PRIORIDADES: readonly string[] = ['MAX', 'ALTA', 'med', 'baja', 'min']
+const DICE_PRIORIDAD: Readonly<Record<string, string>> = {
+  MAX: 'prioridad máxima',
+  ALTA: 'prioridad alta',
+  med: 'prioridad media',
+  baja: 'prioridad baja',
+  min: 'prioridad mínima',
+}
+
+export type Candidato = { clave: string; motivo: string }
+
+/**
+ * Tus tickets en el orden en que tocan, cada uno con su porqué (1.39.0).
+ *
+ * 1. Con el PR en rojo, y luego con cambios pedidos: es lo que está más cerca de
+ *    salir y lo que hace esperar a otros.
+ * 2. A medias, del que lleva más tiempo parado al que menos: acabar antes que
+ *    empezar.
+ * 3. Sin empezar, por prioridad y, a igual prioridad, del más viejo al más nuevo.
+ *
+ * Son reglas y no una pregunta a Claude para que salga al momento, sin gastar
+ * tokens y siempre igual con la misma mesa.
+ *
+ * Fuera quedan los de otros y los de nadie, que salen en supervisión; los
+ * bloqueados; y el que tiene subtareas por hacer, que se adelanta por ellas.
+ * Este último sí entra si lo que falla es su propio PR.
+ */
+export function queToca(m: Pick<Mesa, 'hilos' | 'generated'>, prs: ReadonlyMap<string, PrAbierto>): Candidato[] {
+  const lista: (Candidato & { orden: readonly number[] })[] = []
+  for (const t of m.hilos.flatMap(h => h.tickets)) {
+    if (t.contexto || t.owner !== undefined || t.mark === '🚧') continue
+    const estado = prs.get(t.key)?.estado
+    if (estado === 'falla' || estado === 'cambios') {
+      const falla = estado === 'falla'
+      lista.push({ clave: t.key, motivo: falla ? 'su PR falla' : 'cambios pedidos en su PR', orden: [falla ? 0 : 1] })
+      continue
+    }
+    if (t.progreso && t.progreso.hechas < t.progreso.total) continue
+    if (t.mark === '▶') {
+      const dias = diasParado(t, m.generated)
+      // Sin fecha, detrás de los que la tienen: no se sabe si está parado.
+      const quieto = diasEntre(t.movido, m.generated)
+      lista.push({
+        clave: t.key,
+        motivo: dias === undefined ? 'a medias' : `a medias, ${dias} días parado`,
+        orden: [2, Number.isNaN(quieto) ? 1 : -quieto],
+      })
+      continue
+    }
+    const nivel = PRIORIDADES.indexOf(t.priority)
+    const espera = diasEntre(t.creado, m.generated)
+    const dias = diasEsperando(t, m.generated)
+    lista.push({
+      clave: t.key,
+      motivo: `${DICE_PRIORIDAD[t.priority] ?? 'sin empezar'}${dias === undefined ? '' : `, ${dias} días en la cola`}`,
+      orden: [3, nivel < 0 ? PRIORIDADES.length : nivel, Number.isNaN(espera) ? 1 : -espera],
+    })
+  }
+  // El `sort` es estable: a igualdad manda el orden de la mesa.
+  lista.sort((a, b) => {
+    for (let i = 0; i < Math.max(a.orden.length, b.orden.length); i++) {
+      const d = (a.orden[i] ?? 0) - (b.orden[i] ?? 0)
+      if (d !== 0) return d
+    }
+    return 0
+  })
+  return lista.map(({ clave, motivo }) => ({ clave, motivo }))
+}

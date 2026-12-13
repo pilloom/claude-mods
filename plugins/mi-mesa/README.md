@@ -10,9 +10,10 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.38.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.39.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
+🎯 ¿Qué toca ahora?
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
 SEMANA MAR-LUN  + 64 ▏- 57 ▏▼7 ▏tú 18 · 2.º/9
 
@@ -1150,6 +1151,34 @@ Busca **solo en tu mesa**, por clave y no por título. Si no está, el panel lo
 dice y, con la URL de Jira puesta, ofrece `Abrir LAN-2669 en Jira`; con el
 número a secas y varios proyectos en la mesa, una línea por proyecto.
 
+## ¿Qué toca ahora?
+
+El botón **`🎯 ¿Qué toca ahora?`**, encima de la cuenta (desde la 1.39.0),
+propone **uno** de tus tickets, lo marca con el 👉, lleva la mesa hasta él y dice
+por qué:
+
+```
+👉 LAN-2771 · a medias, 12 días parado · ¿otro?
+```
+
+Pulsarlo otra vez propone el siguiente, y al acabar la lista vuelve a empezar. El
+orden es fijo:
+
+1. Los que tienen **el PR en rojo**, y luego los que tienen **cambios pedidos**.
+2. **Lo que está a medias**, del que lleva más tiempo parado al que menos.
+3. **Lo que está sin empezar**, por prioridad y, a igual prioridad, del más viejo
+   al más nuevo.
+
+- **No propone** los de otra persona ni los que no tienen dueño, los bloqueados
+  (`🚧`), ni una historia con subtareas por hacer, salvo que falle su propio PR.
+- **No arranca nada**, no toca Jira y no gasta tokens: son reglas, no una pregunta
+  a Claude. Para arrancarlo, su ▶️.
+- Los días salen de la mesa, así que la propuesta vale lo que tenga de reciente.
+  Sin las fechas —un guion propio— manda el orden de la mesa, y sin `gh` no hay
+  primer grupo.
+- **No sale** sin nada tuyo que proponer, con una búsqueda puesta, ni en un panel
+  de menos de 24 filas.
+
 ## El ticket que sigue
 
 Cuando Claude acaba una tarea y propone qué ticket seguir, lo marca en el panel
@@ -1450,7 +1479,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 264 tests
+claude plugin test .                # 267 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
