@@ -20,7 +20,10 @@ import {
   carreraDe,
   claveDeRama,
   diasEsperando,
+  claveVigente,
+  conVigente,
   queToca,
+  viejos,
   diasParado,
   comandoDe,
   inicialesDe,
@@ -1215,4 +1218,35 @@ test('qué toca: el PR que urge, lo que está a medias y la cola, cada uno con s
   // La historia con subtareas por hacer entra si lo que falla es su propio PR.
   expect(queToca(m, new Map([['LAN-12', pr('falla')]]))[0]?.clave).toBe('LAN-12')
   expect(queToca({ hilos: [], generated: '?' }, new Map())).toEqual([])
+})
+
+test('el repaso: los tuyos viejos, del más viejo al más nuevo, y el que sigue valiendo calla noventa días (1.41.0)', () => {
+  const m = parseMesa(
+    [
+      '> 🤖 **Generado** por `mi-mesa` el 2026-12-12, para **X**.',
+      '> Jira: https://a.atlassian.net',
+      '',
+      '## pagos (5)',
+      '',
+      '```',
+      '·  ✅ LAN-1     med  Viejo  *2026-08-30',
+      '·  ✅ LAN-2     med  Más viejo  *2026-01-01',
+      '·  ✅ LAN-3     med  Nuevo  *2026-12-01',
+      '·  ✅ LAN-4     med  De otra persona  *2026-01-01  → Marta',
+      '▶  ✅ LAN-5     med  A medias  ~2026-01-01',
+      '```',
+    ].join('\n'),
+    1,
+  )
+  expect(viejos(m, {})).toEqual([
+    { clave: 'LAN-2', resumen: 'Más viejo', dias: 345 },
+    { clave: 'LAN-1', resumen: 'Viejo', dias: 104 },
+  ])
+  const apunte = claveVigente('https://a.atlassian.net', 'LAN-2')
+  expect(viejos(m, { [apunte]: '2026-12-12' }).map(v => v.clave)).toEqual(['LAN-1'])
+  // La misma clave en el Jira de otra empresa es otro ticket.
+  expect(viejos(m, { [claveVigente('https://b.atlassian.net', 'LAN-2')]: '2026-12-12' })).toHaveLength(2)
+  // A los noventa días vuelve, con la cuenta entera.
+  expect(viejos(m, { [apunte]: '2026-09-13' })[0]).toMatchObject({ clave: 'LAN-2', dias: 345 })
+  expect(conVigente({ viejo: '2026-01-01', otro: '2026-12-01' }, apunte, '2026-12-12')).toEqual({ otro: '2026-12-01', [apunte]: '2026-12-12' })
 })

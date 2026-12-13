@@ -2861,3 +2861,148 @@ test('con «Mesa al día sola» apagada no se toca (1.40.0)', { options: { ...CO
   await unRato()
   expect(pedidas).toEqual([])
 })
+
+/** Una mesa de hoy con dos viejos tuyos y uno ajeno, un Jira que deja cerrarlos y un diálogo con varias respuestas. */
+function conViejos(on: On, respuestas: string[], estado = 'new') {
+  const hoy = new Date()
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const md = [
+    `> 🤖 **Generado** por \`mi-mesa\` el ${iso(hoy)}, para **X**.`,
+    '> Jira: https://equipo.atlassian.net',
+    '',
+    '## pagos (3)',
+    '',
+    '```',
+    '·  ✅ ABC-20    med  Viejo  *2020-02-01',
+    '·  ✅ ABC-21    med  Más viejo  *2020-01-01',
+    '·  ✅ ABC-22    med  De otra persona  *2020-01-01  → Marta',
+    '```',
+  ].join('\n')
+  const disco = ficheros(on, ROOT, md)
+  const abiertos = navegador(on)
+  abre(on)
+  on('clock.now', async () => ({ value: Date.now() }))
+  const guardado = new Map<string, unknown>()
+  on('store.get', async (_, e) => ({ value: guardado.get(e.key) }) as never)
+  on('store.set', async (_, e) => {
+    guardado.set(e.key, e.value)
+    return { value: undefined } as never
+  })
+  const avisos: string[] = []
+  on('ui.toast', async (_, e) => {
+    avisos.push(String((e as { text?: unknown }).text))
+    return { value: undefined } as never
+  })
+  const preguntas: string[] = []
+  const opciones: string[][] = []
+  on('tool.call', { tool: 'AskUserQuestion' }, async (_, e) => {
+    const q = e.questions[0] as { question?: string; options?: { label: string }[] } | undefined
+    const pregunta = q?.question ?? ''
+    preguntas.push(pregunta)
+    opciones.push((q?.options ?? []).map(o => o.label))
+    const r = respuestas.shift()
+    if (r === undefined) throw new Error('escape')
+    return { result: { answers: { [pregunta]: r } } }
+  })
+  const cambios: string[] = []
+  on('http.fetch', async (_, e) => {
+    const dice = (cuerpo: unknown, status = 200) => ({ value: { status, ok: true, headers: {}, text: status === 204 ? '' : JSON.stringify(cuerpo) } })
+    if (e.url.includes('/issue/')) {
+      if (e.init?.method === 'POST') {
+        cambios.push(`${e.url.split('/issue/')[1]} ${String(e.init.body)}`)
+        return dice(undefined, 204)
+      }
+      if (e.url.includes('/transitions'))
+        return dice({ transitions: [{ id: '31', to: { name: 'Hecho', statusCategory: { key: 'done' } } }, { id: '41', to: { name: 'Descartado', statusCategory: { key: 'done' } } }] })
+      return dice({ fields: { summary: 'El título de Jira', status: { statusCategory: { key: estado } }, subtasks: [] } })
+    }
+    if (e.url.endsWith('/myself')) return dice({ accountId: 'yo', displayName: 'Yo' })
+    return dice({ isLast: true, issues: [] })
+  })
+  return { disco, md, abiertos, guardado, avisos, preguntas, opciones, cambios }
+}
+
+test('un viejo no se cierra sin analizarlo antes; después sí, con el estado que elijas (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Cerrarlo en Jira', 'Analizarlo', 'Cerrarlo en Jira', 'Descartado'])
+  const lista = enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  // El de otra persona enseña sus días, pero no se pulsa.
+  expect(await ui.find({ type: 'Button', key: 'viejo-ABC-22' })).toBeUndefined()
+  const pulsar = async () => {
+    await ui.press({ key: 'viejo-ABC-20' })
+    await unRato()
+  }
+  // Sin analizar no está entre las opciones, y escribirlo tampoco vale.
+  await pulsar()
+  expect(x.opciones[0]).toEqual(['Analizarlo', 'Sigue valiendo', 'Abrirlo en Jira', 'Dejarlo'])
+  expect(x.preguntas).toHaveLength(1)
+  await pulsar()
+  expect(lista).toHaveLength(1)
+  expect(lista[0]).toMatchObject({ asUser: true })
+  expect(lista[0]?.text).toContain('el ticket ABC-20 todavía tiene sentido')
+  expect(lista[0]?.text).toContain('no cambies nada en el código ni en Jira')
+  expect(x.cambios).toEqual([])
+  await pulsar()
+  expect(x.opciones[2]).toEqual(['Cerrarlo en Jira', 'Sigue valiendo', 'Abrirlo en Jira', 'Dejarlo'])
+  expect(x.preguntas[3]).toContain('¿Cerrar ABC-20 «El título de Jira» en Jira?')
+  expect(x.cambios).toEqual(['ABC-20/transitions {"transition":{"id":"41"}}'])
+  expect(x.avisos).toEqual(['1 cerrado en Jira'])
+  expect(x.disco.get(MESA_FILE)).not.toContain('ABC-20')
+  await ui.unmount()
+})
+
+test('sin confirmar el estado no se escribe nada en Jira (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Analizarlo', 'Cerrarlo en Jira', 'No cerrarlo', 'Cerrarlo en Jira', 'lo que sea', 'Cerrarlo en Jira'])
+  enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  for (let i = 0; i < 4; i++) {
+    await ui.press({ key: 'viejo-ABC-20' })
+    await unRato()
+  }
+  // No, un texto que no es un estado, y escape.
+  expect(x.preguntas).toHaveLength(7)
+  expect(x.cambios).toEqual([])
+  expect(x.disco.get(MESA_FILE)).toEqual(x.md)
+  await ui.unmount()
+})
+
+test('un ticket que en Jira ya está en marcha no se cierra aunque la mesa lo dé por viejo (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Analizarlo', 'Cerrarlo en Jira', 'Hecho'], 'indeterminate')
+  enviados(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  for (let i = 0; i < 2; i++) {
+    await ui.press({ key: 'viejo-ABC-20' })
+    await unRato()
+  }
+  expect(x.cambios).toEqual([])
+  expect(x.avisos[0]).toContain('ABC-20 ya no está sin empezar')
+  await ui.unmount()
+})
+
+test('/mi-mesa viejos analiza primero y la segunda vez repasa los analizados (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Analizarlos', 'Abrirlo en Jira', 'Sigue valiendo', 'Parar aquí'])
+  const lista = enviados(on)
+  const viejosYa = async () => {
+    await $.command.run({ command: 'mi-mesa', args: 'viejos' } as never)
+    await unRato()
+  }
+  await viejosYa()
+  expect(x.preguntas).toHaveLength(1)
+  // Del más viejo al más nuevo, en una sola petición.
+  expect(lista).toHaveLength(1)
+  expect(lista[0]?.text).toContain(': ABC-21, ABC-20.')
+  await viejosYa()
+  // Abrirlo no decide: vuelve a preguntar por el mismo.
+  expect(x.preguntas.slice(1).map(p => p.slice(0, 6))).toEqual(['ABC-21', 'ABC-21', 'ABC-20'])
+  expect(x.abiertos).toEqual([['open', 'https://equipo.atlassian.net/browse/ABC-21']])
+  expect(Object.keys(x.guardado.get('vigentes') as object)).toEqual(['https://equipo.atlassian.net/ABC-21'])
+  expect(x.avisos).toEqual(['1 sigue valiendo'])
+  expect(x.cambios).toEqual([])
+  const ui = await $.ui.mount(montado(40))
+  expect(await ui.find({ type: 'Button', key: 'viejo-ABC-21' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'viejo-ABC-20' })).toBeDefined()
+  await ui.unmount()
+})

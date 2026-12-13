@@ -8,13 +8,17 @@ import {
   carreraDe,
   claveDeRama,
   clavesPosibles,
+  claveVigente,
   comandoDe,
   conPegados,
+  conVigente,
   devolverNota,
+  DIAS_ESPERANDO,
   diasEsperando,
   diasParado,
   envolver,
   filtrarHilos,
+  fraseDeAnalizar,
   fraseDeArranque,
   fraseDeExplicar,
   CAMPOS_PRS,
@@ -39,9 +43,10 @@ import {
   trozosDePulso,
   trozosDeTicket,
   urlDeTicket,
+  viejos,
   textoDeNota,
 } from './parse'
-import type { Borrada } from './parse'
+import type { Borrada, Viejo } from './parse'
 import { activos, fechaLocal, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
@@ -167,6 +172,19 @@ const sugeridoLeido = atom({ plugin: 'mi-mesa', key: 'sugeridoLeido' } as const,
  */
 const propuestos = atom({ plugin: 'mi-mesa', key: 'propuestos' } as const, [] as string[])
 /**
+ * Los tickets viejos que dijiste que siguen valiendo, y qué día (1.41.0);
+ * `null` mientras no se toque en esta vida del atom, y manda `$.store`.
+ */
+const vigentes = atom({ plugin: 'mi-mesa', key: 'vigentes' } as const, null as Record<string, string> | null)
+const VIGENTES = 'vigentes'
+/**
+ * Los viejos que ya se mandaron analizar (1.41.0): solo esos se ofrecen a
+ * cerrar. Se vacía al limpiar el contexto, que es donde estaba el análisis.
+ */
+const analizados = atom({ plugin: 'mi-mesa', key: 'analizados' } as const, [] as string[])
+/** Cuántos se analizan de una vez: cada uno es leer código y Jira, y más no se leen con calma. */
+const TANDA = 5
+/**
  * Si los últimos mensajes están plegados (1.25.0); vacío mientras no se haya
  * pulsado en esta vida del atom, y entonces manda lo guardado en `$.store`,
  * que es lo que sobrevive a limpiar el contexto y a reiniciar.
@@ -289,6 +307,13 @@ async function estanNotasPlegadas($: EngineInterface): Promise<boolean> {
 async function plegarNotas($: EngineInterface, plegar: boolean): Promise<void> {
   await update($, postit, () => (plegar ? 'plegados' : 'abiertos'))
   await $.store.set(NOTAS_PLEGADAS, plegar)
+}
+
+/** Los que siguen valiendo, del disco: otra sesión puede haber apuntado alguno. */
+async function vigentesGuardados($: EngineInterface): Promise<Record<string, string>> {
+  const v: unknown = await $.store.get(VIGENTES).catch(() => undefined)
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {}
+  return Object.fromEntries(Object.entries(v).filter((x): x is [string, string] => typeof x[1] === 'string'))
 }
 
 /** Filtra la mesa por lo escrito y vuelve arriba: la ventana era de otra lista. */
@@ -1393,6 +1418,141 @@ async function arrancar($: EngineInterface, t: Pick<Ticket, 'key' | 'summary'>):
   }
 }
 
+const ANALIZA = 'Analizarlo'
+const VALE = 'Sigue valiendo'
+const CIERRA = 'Cerrarlo en Jira'
+const ABRE = 'Abrirlo en Jira'
+const NO_CIERRA = 'No cerrarlo'
+
+/** Un diálogo del repaso; `undefined` con escape o sin nadie a quien preguntar. */
+async function preguntar($: EngineInterface, pregunta: string, options: string[]): Promise<string | undefined> {
+  try {
+    return (await $.ui.ask(pregunta, { options, header: 'Mi mesa' })).trim()
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Cierra un ticket en Jira, si dices con qué estado (1.41.0).
+ *
+ * 🔴 Es lo único que el mod escribe en Jira, y lo ve el equipo. Por eso no
+ * basta con haber pulsado «Cerrarlo»: se mira cómo está el ticket **ahora**, que
+ * la mesa es una foto, y la confirmación enseña el título que dice Jira y los
+ * estados de su flujo, con sus nombres. Ninguno viene elegido: «Hecho» y
+ * «Descartado» no son lo mismo, y cuál toca no lo sabe el mod.
+ */
+async function cerrarEnJira($: EngineInterface, cfg: ConfigJira, clave: string): Promise<boolean> {
+  const cliente = clienteJira((url, init) => $.http.fetch(url, init), cfg)
+  const t = await conTope($, REGEN_TIMEOUT, cliente.paraCerrar(clave), 'Jira')
+  if (!t.sinEmpezar) throw new Error(`${clave} ya no está sin empezar: regenera la mesa con la ↻`)
+  if (t.estados.length === 0) throw new Error(`Jira no deja cerrar ${clave} desde aquí: ábrelo y ciérralo allí`)
+  // El diálogo admite cuatro opciones; los demás se pueden escribir.
+  const otros = t.estados.slice(3).map(e => e.nombre)
+  const dicho = await preguntar(
+    $,
+    `¿Cerrar ${clave} «${recortar(t.resumen, 120).trim()}» en Jira? Elige con qué estado.` +
+      (t.abiertas > 0 ? ` Tiene ${t.abiertas} subtareas abiertas, que se quedan como están.` : '') +
+      (otros.length > 0 ? ` También puedes escribir: ${otros.join(', ')}.` : ''),
+    [...t.estados.slice(0, 3).map(e => e.nombre), NO_CIERRA],
+  )
+  const elegido = dicho === NO_CIERRA ? undefined : t.estados.find(e => e.nombre.toLowerCase() === dicho?.toLowerCase())
+  if (!elegido) return false
+  await conTope($, REGEN_TIMEOUT, cliente.cerrar(clave, elegido.id), 'Jira')
+  return true
+}
+
+/** Un repaso en marcha: otro clic no abre un segundo diálogo encima. */
+let repasando = false
+
+/**
+ * Le pide a Claude que mire si siguen teniendo sentido. Solo lo pide: el
+ * veredicto sale en la conversación, y decidir con él delante es cosa tuya.
+ */
+async function analizar($: EngineInterface, claves: readonly string[]): Promise<void> {
+  await $.prompt.submit({ text: fraseDeAnalizar(claves), asUser: true })
+  await update($, analizados, prev => [...new Set([...prev, ...claves])])
+}
+
+/**
+ * Lo que hace `/mi-mesa viejos`: con alguno ya analizado, el repaso de esos; si
+ * no, ofrece analizar la tanda de los más viejos.
+ */
+async function limpiarViejos($: EngineInterface, lista: readonly Viejo[]): Promise<void> {
+  const ya = await read($, analizados)
+  const listos = lista.filter(t => ya.includes(t.clave))
+  if (listos.length > 0) return repasar($, listos)
+  const claves = lista.slice(0, TANDA).map(t => t.clave)
+  const si = claves.length === 1 ? 'Analizarlo' : 'Analizarlos'
+  const dicho = await preguntar(
+    $,
+    `¿Que Claude analice si todavía tienen sentido ${claves.join(', ')}? Son los más viejos de ${lista.length}. Después, «/mi-mesa viejos» otra vez para decidir.`,
+    [si, 'Dejarlo'],
+  )
+  if (dicho === si) await analizar($, claves)
+}
+
+/**
+ * Pregunta uno a uno qué hacer con los tickets viejos (1.41.0).
+ *
+ * «Cerrarlo» solo sale en los ya analizados: un ticket viejo puede seguir
+ * haciendo falta, y por los días no se sabe. Antes de eso, en su sitio, sale
+ * «Analizarlo», que acaba el repaso porque lo que sigue es leer a Claude.
+ *
+ * Escape, «Parar aquí» o cualquier texto libre acaban el repaso. La mesa se
+ * regenera una vez al final y no tras cada cierre: son varias consultas a Jira.
+ */
+async function repasar($: EngineInterface, lista: readonly Viejo[]): Promise<void> {
+  if (repasando || lista.length === 0) return
+  repasando = true
+  let cerrados = 0
+  let valen = 0
+  let fallo = ''
+  try {
+    const m = await read($, mesa)
+    const { cfg } = await resolverJira($)
+    // Solo contra el Jira del que salió la mesa: la misma clave en otro es otro ticket.
+    const mismo = cfg !== undefined && m.jira !== undefined && urlDeTicket(m.jira, 'A-1') === urlDeTicket(cfg.url, 'A-1')
+    const parar = lista.length > 1 ? 'Parar aquí' : 'Dejarlo'
+    for (const [i, t] of lista.entries()) {
+      const url = urlDeTicket(m.jira ?? jiraBase, t.clave)
+      const analizado = (await read($, analizados)).includes(t.clave)
+      const opciones = [...(!analizado ? [ANALIZA] : mismo ? [CIERRA] : []), VALE, ...(url ? [ABRE] : []), parar]
+      const cuenta = lista.length > 1 ? ` (${i + 1} de ${lista.length})` : ''
+      const pregunta = `${t.clave} «${recortar(t.resumen, 120).trim()}» lleva ${t.dias} días sin empezar. ¿Qué hacemos?${cuenta}`
+      let dicho = await preguntar($, pregunta, opciones)
+      // Abrirlo es para decidir con él delante: se vuelve a preguntar por el mismo.
+      while (dicho === ABRE && url) {
+        await abrirTicket($, url)
+        dicho = await preguntar($, pregunta, opciones)
+      }
+      if (dicho === VALE) {
+        const hoy = fechaLocal(new Date(await $.clock.now()))
+        const ahora = conVigente(await vigentesGuardados($), claveVigente(m.jira, t.clave), hoy)
+        await $.store.set(VIGENTES, ahora)
+        await update($, vigentes, () => ahora)
+        valen++
+      } else if (dicho === ANALIZA && !analizado) {
+        await analizar($, [t.clave])
+        break
+      } else if (dicho === CIERRA && analizado && mismo && cfg) {
+        if (await cerrarEnJira($, cfg, t.clave)) cerrados++
+      } else break
+    }
+  } catch (err) {
+    fallo = err instanceof Error ? err.message : String(err)
+  } finally {
+    repasando = false
+  }
+  const hecho = [
+    ...(cerrados > 0 ? [`${cerrados} ${cerrados === 1 ? 'cerrado' : 'cerrados'} en Jira`] : []),
+    ...(valen > 0 ? [`${valen} ${valen === 1 ? 'sigue' : 'siguen'} valiendo`] : []),
+    ...(fallo ? [fallo] : []),
+  ].join(' · ')
+  if (hecho) $.ui.toast(hecho, { timeoutMs: 8000 })
+  if (cerrados > 0) await regenerarPorClaude($)
+}
+
 /**
  * Pregunta y envía una nota del post-it como si la tecleases tú (1.30.0).
  *
@@ -1844,7 +2004,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'mi-mesa',
       description:
-        'Abre el panel con los tickets de docs/MI-MESA.md del repo; «supervision [on|off|auto]» cambia el modo supervisión de este repo',
+        'Abre el panel con los tickets de docs/MI-MESA.md del repo; «supervision [on|off|auto]» cambia el modo supervisión de este repo; «viejos» repasa los que llevan mucho sin empezar',
     })
     await $.command.register({
       name: 'nota',
@@ -1976,8 +2136,16 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'mi-mesa' }, async ($, e) => {
     const args = (e.args ?? '').trim()
     if (args) {
+      if (/^viejos$/iu.test(args)) {
+        await refresh($)
+        await openPane($)
+        const lista = viejos(await read($, mesa), (await read($, vigentes)) ?? (await vigentesGuardados($)))
+        if (lista.length === 0) return { text: `No tienes tickets con ${DIAS_ESPERANDO} días o más sin empezar.` }
+        void limpiarViejos($, lista).catch(() => {})
+        return { text: `${lista.length} con ${DIAS_ESPERANDO} días o más sin empezar.` }
+      }
       const pedido = pedidoSupervision(args)
-      if (!pedido) return { text: 'Uso: /mi-mesa abre el panel; /mi-mesa supervision [on|off|auto] cambia el modo de este repo.' }
+      if (!pedido) return { text: 'Uso: /mi-mesa abre el panel; /mi-mesa supervision [on|off|auto] cambia el modo de este repo; /mi-mesa viejos repasa los que llevan mucho sin empezar.' }
       await openPane($)
       const { texto, conGenerador } = await cambiarSupervision($, pedido)
       // Con la ↻ de siempre: su diálogo dice contra qué Jira va.
@@ -2150,6 +2318,7 @@ export const register: Register = (on, options) => {
     const conPr = prPorTicket((await read($, prs)).prs, claves)
     const claridad = await read($, tema)
     const tocan = queToca(entera, conPr)
+    const siguenValiendo = (await read($, vigentes)) ?? (await vigentesGuardados($))
     // Los padres de contexto no son tickets tuyos: ocupan fila, pero no cuentan.
     const total = entera.hilos.reduce((n, hilo) => n + hilo.tickets.filter(t => !t.contexto).length, 0)
     const cuantos = busca
@@ -2286,7 +2455,11 @@ export const register: Register = (on, options) => {
         // Los que esperan en la cola (1.38.0) van en el mismo sitio, apagados: son
         // muchos más, y en ámbar taparían a los que alguien dejó a medias.
         const parado = diasParado(t, entera.generated)
-        const dias = parado ?? diasEsperando(t, entera.generated)
+        const espera = parado === undefined ? diasEsperando(t, entera.generated, siguenValiendo[claveVigente(entera.jira, t.key)]) : undefined
+        const dias = parado ?? espera
+        // Los tuyos se pulsan para decidir qué hacer con ellos (1.41.0).
+        const viejo = espera !== undefined && t.owner === undefined && !t.contexto ? { clave: t.key, resumen: t.summary, dias: espera } : undefined
+        const estiloDias = esActual ? { color: FILA_ACTUAL.letra, bold: true } : parado === undefined ? { dimColor: true } : { color: 'warning' as const }
         const enDias = dias === undefined ? '' : ` ${dias}d`
         const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0) - (suPr ? 4 : 0) - enDias.length))
         if (enSangria) {
@@ -2345,8 +2518,20 @@ export const register: Register = (on, options) => {
                     {`${antes}${clave}${despues}`}
                   </Text>,
                 ]}
-            {enDias ? (
-              <Text key="parado" {...(esActual ? { color: FILA_ACTUAL.letra, bold: true } : parado === undefined ? { dimColor: true } : { color: 'warning' })}>
+            {viejo ? (
+              <Button
+                key={`viejo-${t.key}`}
+                plain
+                label={`Decidir qué hacer con ${t.key}, ${viejo.dias} días sin empezar`}
+                hover={{ scope: `viejo-${t.key}`, underline: true }}
+                onPress={() => {
+                  void repasar($, [viejo]).catch(() => {})
+                }}
+              >
+                <Text {...estiloDias}>{enDias}</Text>
+              </Button>
+            ) : enDias ? (
+              <Text key="parado" {...estiloDias}>
                 {enDias}
               </Text>
             ) : null}

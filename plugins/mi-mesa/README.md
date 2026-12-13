@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.40.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.41.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 🎯 ¿Qué toca ahora?
@@ -1140,6 +1140,45 @@ sitio, pero apagado (desde la 1.38.0):
 
 En el fichero es `*AAAA-MM-DD`, en el sitio del `~`: una línea lleva uno u otro.
 
+### Limpiar los viejos
+
+Pulsar esos días en gris, en un ticket tuyo, pregunta qué hacer con él (desde la
+1.41.0):
+
+```
+LAN-1899 «Configurar por ciudad los parámetros…» lleva 104 días sin empezar. ¿Qué hacemos?
+  Analizarlo · Sigue valiendo · Abrirlo en Jira · Dejarlo
+```
+
+- **Analizarlo** le pide a Claude que diga de qué va y que compruebe, en el
+  código, en git y en los demás tickets, si sigue vigente, si caducó, si ya no
+  tiene caso o si ya se hizo en otro. Acaba con un veredicto y no cambia nada.
+- **Cerrarlo en Jira** ocupa el sitio de *Analizarlo* **cuando ya se analizó**: al
+  volver a pulsar los días. Un ticket viejo puede seguir haciendo falta, y por los
+  días no se sabe. Pregunta otra vez, con el título que tiene ahora en Jira y los
+  estados de hecho de su flujo, para que elijas. Al acabar, la mesa se regenera.
+- **Sigue valiendo** le quita los días durante noventa. Después vuelven, con la
+  cuenta entera. Se guarda en tu equipo (`$.store`), no en Jira ni en el repo.
+- **Abrirlo en Jira** lo abre y vuelve a preguntar por el mismo.
+
+**`/mi-mesa viejos`** hace lo mismo por tandas: la primera vez ofrece analizar los
+cinco más viejos en una sola petición, y la segunda los repasa uno a uno para
+decidir. Se para con *Parar aquí* o con escape, y lo ya decidido se queda. Qué se
+analizó se olvida al limpiar el contexto, que es donde estaba el veredicto.
+
+El análisis **sí gasta tokens**: Claude lee Jira y el código. Para leer Jira
+necesita su propia herramienta, que este mod no trae; sin ella lo dirá.
+
+⚠️ **Cerrar es lo único que el mod escribe en Jira**, y lo ve tu equipo. No cierra:
+
+- sin que elijas el estado: escape, *No cerrarlo* u otro texto lo dejan como está;
+- uno que ya se empezó o se cerró desde que se generó la mesa;
+- uno cuyo flujo pide rellenar algo, como una resolución: ese, en Jira;
+- los de otra persona ni los que no tienen dueño: sus días no se pulsan.
+
+Las subtareas abiertas no se tocan, y el diálogo dice cuántas hay. Lo que cierres
+cuenta en el pulso de la semana y en la carrera, como cualquier otro cierre.
+
 ## El ticket en el que estás
 
 Si el nombre de la rama lleva la clave de un ticket de tu mesa, su fila sale en
@@ -1495,7 +1534,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 271 tests
+claude plugin test .                # 277 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
