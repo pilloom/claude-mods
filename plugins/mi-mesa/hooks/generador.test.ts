@@ -549,3 +549,41 @@ test('lo que está sin empezar lleva el día en que se creó, y el panel lo lee 
   expect(linea()).toContain('  ~2026-11-10')
   expect(linea()).not.toContain('*')
 })
+
+test('para cerrar, solo los estados de hecho que no piden rellenar nada, y el cambio va sin cuerpo de vuelta (1.41.0)', async () => {
+  const pedidas: { ruta: string; method?: string; body?: string }[] = []
+  const a = (id: string, name: string, key: string, fields: object = {}) => ({ id, to: { name, statusCategory: { key } }, fields })
+  const cfg = { url: 'https://a.atlassian.net', email: 'e', token: 't', proyectos: ['A'], team: '', noHilos: [] }
+  const c = clienteJira(async (url, init) => {
+    pedidas.push({ ruta: url.replace('https://a.atlassian.net', ''), ...init })
+    if (init?.method === 'POST') return { status: 204, ok: true, text: '' }
+    const cuerpo = url.includes('/transitions')
+      ? {
+          transitions: [
+            a('1', 'En curso', 'indeterminate'),
+            a('2', 'Hecho', 'done'),
+            a('3', 'Descartado', 'done', { resolution: { required: true, hasDefaultValue: true } }),
+            a('4', 'Rechazado', 'done', { motivo: { required: true, hasDefaultValue: false } }),
+            a('5', 'Hecho', 'done'),
+          ],
+        }
+      : {
+          fields: {
+            summary: 'Lo  de\nsiempre',
+            status: { statusCategory: { key: 'new' } },
+            subtasks: [{ fields: { status: { statusCategory: { key: 'done' } } } }, { fields: { status: { statusCategory: { key: 'new' } } } }],
+          },
+        }
+    return { status: 200, ok: true, text: JSON.stringify(cuerpo) }
+  }, cfg)
+  expect(await c.paraCerrar('A-1')).toEqual({
+    resumen: 'Lo de siempre',
+    sinEmpezar: true,
+    abiertas: 1,
+    estados: [{ id: '2', nombre: 'Hecho' }, { id: '3', nombre: 'Descartado' }],
+  })
+  // Mirar no escribe nada.
+  expect(pedidas.every(p => p.method === 'GET')).toBe(true)
+  await c.cerrar('A-1', '3')
+  expect(pedidas.at(-1)).toMatchObject({ ruta: '/rest/api/3/issue/A-1/transitions', method: 'POST', body: '{"transition":{"id":"3"}}' })
+})

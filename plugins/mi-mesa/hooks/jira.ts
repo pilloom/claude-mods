@@ -82,6 +82,20 @@ export function explicar(status: number, cuerpo: string, que: string, donde = '/
 export type ClienteJira = Cliente & {
   /** Resuelve si el proyecto se deja leer; si no, lanza con lo que dijo Jira. */
   proyecto(clave: string): Promise<void>
+  /** Cómo está ahora un ticket y a qué estados de hecho puede pasar (1.41.0). */
+  paraCerrar(clave: string): Promise<ParaCerrar>
+  /** Lo pasa al estado de esa transición. Es lo único que el mod escribe en Jira. */
+  cerrar(clave: string, transicion: string): Promise<void>
+}
+
+export type ParaCerrar = {
+  resumen: string
+  /** Sigue sin empezar: la mesa es una foto, y entretanto pudo moverse. */
+  sinEmpezar: boolean
+  /** Subtareas que no están hechas, que cerrar el padre no toca. */
+  abiertas: number
+  /** Los estados de hecho a los que se puede pasar sin rellenar nada. */
+  estados: { id: string; nombre: string }[]
 }
 
 /** El cliente que usa `generar`, con las credenciales de `/config`. */
@@ -99,6 +113,8 @@ export function clienteJira(fetch: Fetch, cfg: ConfigJira): ClienteJira {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     if (!r.ok) throw new Error(explicar(r.status, r.text, que, cfg.origenCredenciales))
+    // Cambiar de estado contesta 204, sin cuerpo.
+    if (r.status === 204) return undefined
     try {
       return JSON.parse(r.text) as unknown
     } catch {
@@ -118,6 +134,45 @@ export function clienteJira(fetch: Fetch, cfg: ConfigJira): ClienteJira {
 
     async proyecto(clave) {
       await pedir(`/rest/api/3/project/${encodeURIComponent(clave)}`, `proyecto ${clave}`)
+    },
+
+    async paraCerrar(clave) {
+      const ruta = `/rest/api/3/issue/${encodeURIComponent(clave)}`
+      const que = `leer ${clave}`
+      const [ticket, cambios] = (await Promise.all([
+        pedir(`${ruta}?fields=summary,status,subtasks`, que),
+        pedir(`${ruta}/transitions?expand=transitions.fields`, que),
+      ])) as [
+        Pick<Issue, 'fields'>,
+        {
+          transitions?: {
+            id?: unknown
+            to?: { name?: unknown; statusCategory?: { key?: unknown } }
+            fields?: Record<string, { required?: unknown; hasDefaultValue?: unknown }>
+          }[]
+        },
+      ]
+      const estados: ParaCerrar['estados'] = []
+      for (const c of cambios.transitions ?? []) {
+        if (c.to?.statusCategory?.key !== 'done' || typeof c.id !== 'string' || typeof c.to.name !== 'string') continue
+        // La que pide rellenar algo —una resolución, un motivo— fallaría: esa, en Jira.
+        if (Object.values(c.fields ?? {}).some(f => f.required === true && f.hasDefaultValue !== true)) continue
+        const nombre = c.to.name.trim()
+        if (nombre && !estados.some(e => e.nombre === nombre)) estados.push({ id: c.id, nombre })
+      }
+      const f = ticket.fields
+      return {
+        resumen: (f.summary ?? '').replace(/\s+/gu, ' ').trim(),
+        sinEmpezar: f.status?.statusCategory?.key === 'new',
+        abiertas: (f.subtasks ?? []).filter(s => s.fields?.status?.statusCategory?.key !== 'done').length,
+        estados,
+      }
+    },
+
+    async cerrar(clave, transicion) {
+      await pedir(`/rest/api/3/issue/${encodeURIComponent(clave)}/transitions`, `cerrar ${clave}`, {
+        transition: { id: transicion },
+      })
     },
 
     async campoTeam() {

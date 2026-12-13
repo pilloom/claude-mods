@@ -887,10 +887,46 @@ export function diasParado(t: Pick<Ticket, 'movido'>, generada: string): number 
  */
 export const DIAS_ESPERANDO = 90
 
-/** Los días que lleva esperando uno sin empezar (1.38.0), si ya son para decirlo. */
-export function diasEsperando(t: Pick<Ticket, 'creado'>, generada: string): number | undefined {
+/**
+ * Los días que lleva esperando uno sin empezar (1.38.0), si ya son para decirlo.
+ *
+ * `vigente` es el día en que dijiste que sigue valiendo (1.41.0): calla otros
+ * tantos días, y después vuelve con su cuenta entera, que es lo que espera.
+ */
+export function diasEsperando(t: Pick<Ticket, 'creado'>, generada: string, vigente?: string): number | undefined {
+  if (diasEntre(vigente, generada) < DIAS_ESPERANDO) return undefined
   const dias = diasEntre(t.creado, generada)
   return dias >= DIAS_ESPERANDO ? dias : undefined
+}
+
+/** Dónde se apunta que un ticket sigue valiendo: con su Jira, que dos empresas pueden repetir clave. */
+export function claveVigente(jira: string | undefined, clave: string): string {
+  return `${jira ?? ''}/${clave}`
+}
+
+/** Apunta que sigue valiendo desde `hoy`, y quita los apuntes que ya no callan nada. */
+export function conVigente(prev: Readonly<Record<string, string>>, apunte: string, hoy: string): Record<string, string> {
+  return {
+    ...Object.fromEntries(Object.entries(prev).filter(([, dia]) => diasEntre(dia, hoy) < DIAS_ESPERANDO)),
+    [apunte]: hoy,
+  }
+}
+
+export type Viejo = { clave: string; resumen: string; dias: number }
+
+/**
+ * Los tuyos que llevan demasiado sin empezar, del más viejo al más nuevo: los
+ * del repaso (1.41.0). Los de otros y los de nadie no, que cerrarlos no te toca.
+ */
+export function viejos(m: Pick<Mesa, 'hilos' | 'generated' | 'jira'>, vigentes: Readonly<Record<string, string>>): Viejo[] {
+  return m.hilos
+    .flatMap(h => h.tickets)
+    .flatMap(t => {
+      if (t.contexto || t.owner !== undefined) return []
+      const dias = diasEsperando(t, m.generated, vigentes[claveVigente(m.jira, t.key)])
+      return dias === undefined ? [] : [{ clave: t.key, resumen: t.summary, dias }]
+    })
+    .sort((a, b) => b.dias - a.dias)
 }
 
 /** Días naturales entre dos fechas; `NaN` si falta una, que no pasa ningún umbral. */

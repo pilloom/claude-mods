@@ -2861,3 +2861,118 @@ test('con «Mesa al día sola» apagada no se toca (1.40.0)', { options: { ...CO
   await unRato()
   expect(pedidas).toEqual([])
 })
+
+/** Una mesa de hoy con dos viejos tuyos y uno ajeno, un Jira que deja cerrarlos y un diálogo con varias respuestas. */
+function conViejos(on: On, respuestas: string[], estado = 'new') {
+  const hoy = new Date()
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const md = [
+    `> 🤖 **Generado** por \`mi-mesa\` el ${iso(hoy)}, para **X**.`,
+    '> Jira: https://equipo.atlassian.net',
+    '',
+    '## pagos (3)',
+    '',
+    '```',
+    '·  ✅ ABC-20    med  Viejo  *2020-02-01',
+    '·  ✅ ABC-21    med  Más viejo  *2020-01-01',
+    '·  ✅ ABC-22    med  De otra persona  *2020-01-01  → Marta',
+    '```',
+  ].join('\n')
+  const disco = ficheros(on, ROOT, md)
+  const abiertos = navegador(on)
+  abre(on)
+  on('clock.now', async () => ({ value: Date.now() }))
+  const guardado = new Map<string, unknown>()
+  on('store.get', async (_, e) => ({ value: guardado.get(e.key) }) as never)
+  on('store.set', async (_, e) => {
+    guardado.set(e.key, e.value)
+    return { value: undefined } as never
+  })
+  const avisos: string[] = []
+  on('ui.toast', async (_, e) => {
+    avisos.push(String((e as { text?: unknown }).text))
+    return { value: undefined } as never
+  })
+  const preguntas: string[] = []
+  on('tool.call', { tool: 'AskUserQuestion' }, async (_, e) => {
+    const pregunta = (e.questions[0] as { question?: string } | undefined)?.question ?? ''
+    preguntas.push(pregunta)
+    const r = respuestas.shift()
+    if (r === undefined) throw new Error('escape')
+    return { result: { answers: { [pregunta]: r } } }
+  })
+  const cambios: string[] = []
+  on('http.fetch', async (_, e) => {
+    const dice = (cuerpo: unknown, status = 200) => ({ value: { status, ok: true, headers: {}, text: status === 204 ? '' : JSON.stringify(cuerpo) } })
+    if (e.url.includes('/issue/')) {
+      if (e.init?.method === 'POST') {
+        cambios.push(`${e.url.split('/issue/')[1]} ${String(e.init.body)}`)
+        return dice(undefined, 204)
+      }
+      if (e.url.includes('/transitions'))
+        return dice({ transitions: [{ id: '31', to: { name: 'Hecho', statusCategory: { key: 'done' } } }, { id: '41', to: { name: 'Descartado', statusCategory: { key: 'done' } } }] })
+      return dice({ fields: { summary: 'El título de Jira', status: { statusCategory: { key: estado } }, subtasks: [] } })
+    }
+    if (e.url.endsWith('/myself')) return dice({ accountId: 'yo', displayName: 'Yo' })
+    return dice({ isLast: true, issues: [] })
+  })
+  return { disco, md, abiertos, guardado, avisos, preguntas, cambios }
+}
+
+test('pulsar los días de un viejo deja cerrarlo en Jira, con el estado que elijas, y regenera la mesa (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Cerrarlo en Jira', 'Descartado'])
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  // El de otra persona enseña sus días, pero no se pulsa.
+  expect(await ui.find({ type: 'Button', key: 'viejo-ABC-22' })).toBeUndefined()
+  await ui.press({ key: 'viejo-ABC-20' })
+  await unRato()
+  expect(x.preguntas[0]).toContain('ABC-20 «Viejo» lleva')
+  expect(x.preguntas[1]).toContain('¿Cerrar ABC-20 «El título de Jira» en Jira?')
+  expect(x.cambios).toEqual(['ABC-20/transitions {"transition":{"id":"41"}}'])
+  expect(x.avisos).toEqual(['1 cerrado en Jira'])
+  expect(x.disco.get(MESA_FILE)).not.toContain('ABC-20')
+  await ui.unmount()
+})
+
+test('sin confirmar el estado, o si ya se empezó, no se escribe nada en Jira (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Cerrarlo en Jira', 'No cerrarlo', 'Cerrarlo en Jira', 'lo que sea', 'Cerrarlo en Jira'])
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  for (let i = 0; i < 3; i++) {
+    await ui.press({ key: 'viejo-ABC-20' })
+    await unRato()
+  }
+  // No, un texto que no es un estado, y escape.
+  expect(x.preguntas).toHaveLength(6)
+  expect(x.cambios).toEqual([])
+  expect(x.disco.get(MESA_FILE)).toEqual(x.md)
+  await ui.unmount()
+})
+
+test('un ticket que en Jira ya está en marcha no se cierra aunque la mesa lo dé por viejo (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Cerrarlo en Jira', 'Hecho'], 'indeterminate')
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(montado(40))
+  await ui.press({ key: 'viejo-ABC-20' })
+  await unRato()
+  expect(x.cambios).toEqual([])
+  expect(x.avisos[0]).toContain('ABC-20 ya no está sin empezar')
+  await ui.unmount()
+})
+
+test('/mi-mesa viejos va del más viejo al más nuevo, y el que sigue valiendo pierde sus días (1.41.0)', { options: CON_JIRA }, async ($, on) => {
+  const x = conViejos(on, ['Abrirlo en Jira', 'Sigue valiendo', 'Parar aquí'])
+  await $.command.run({ command: 'mi-mesa', args: 'viejos' } as never)
+  await unRato()
+  // Abrirlo no decide: vuelve a preguntar por el mismo.
+  expect(x.preguntas.map(p => p.slice(0, 6))).toEqual(['ABC-21', 'ABC-21', 'ABC-20'])
+  expect(x.abiertos).toEqual([['open', 'https://equipo.atlassian.net/browse/ABC-21']])
+  expect(Object.keys(x.guardado.get('vigentes') as object)).toEqual(['https://equipo.atlassian.net/ABC-21'])
+  expect(x.avisos).toEqual(['1 sigue valiendo'])
+  expect(x.cambios).toEqual([])
+  const ui = await $.ui.mount(montado(40))
+  expect(await ui.find({ type: 'Button', key: 'viejo-ABC-21' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'viejo-ABC-20' })).toBeDefined()
+  await ui.unmount()
+})

@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.41.0] — 2026-12-12
+
+- **Limpiar los tickets viejos**: pulsar los días en gris de uno tuyo —`104d`—
+  pregunta qué hacer con él: *Sigue valiendo*, *Cerrarlo en Jira* o *Abrirlo en
+  Jira*. `/mi-mesa viejos` los repasa todos, del más viejo al más nuevo.
+- **Cerrarlo escribe en Jira**, y es lo único que el mod escribe ahí: antes mira
+  cómo está el ticket, enseña su título y te hace elegir el estado. Si tu flujo
+  pide rellenar algo para cerrarlo, te manda a hacerlo en Jira.
+- *Sigue valiendo* le quita los días noventa días. Se guarda en tu equipo.
+
 ## [1.40.0] — 2026-12-12
 
 - **La mesa se pone al día sola**: si es de otro día, se regenera al abrir la
