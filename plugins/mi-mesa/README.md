@@ -10,7 +10,7 @@ acaba de contestar.
  ▾ NOTAS (2)
 × • Pedir las claves de staging a Marta antes del jueves      ▶️
 × • El deploy del viernes no va                               ▶️
- MI MESA v1.37.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
+ MI MESA v1.38.0 · BACKEND_LANZADERA (Plegar las notas)       ↻
  PR #43 · abierto · ✓ 2 checks
 🔍 Buscar: número de ticket
 12 tickets · 5 hilos · 1-7/24 · generada 2026-11-30          ▲ ▼
@@ -1104,6 +1104,25 @@ En el fichero es una columna opcional de la cola, `~AAAA-MM-DD`, entre el
 `↑PADRE` y los `+hilos`. La escribe el generador del mod; la mesa que no la trae
 se pinta como siempre.
 
+### Los que llevan mucho sin empezar
+
+Un ticket **sin empezar que se creó hace noventa días o más** lo dice en el mismo
+sitio, pero apagado (desde la 1.38.0):
+
+```
+· ✅ LAN-1899 med  Configurar por ciudad los parámetros…  104d 👁️ ▶️
+```
+
+- **Cuenta desde que se creó**, no desde su último cambio: que le pongan una
+  etiqueta no acorta la espera. Si se empezó y volvió a la cola, también.
+- **Con alguna subtarea empezada o hecha no sale**, porque ya está en marcha por
+  debajo.
+- Va apagado porque suelen ser muchos más, y en ámbar taparían a los que están a
+  medias. El límite es `DIAS_ESPERANDO`, en `hooks/parse.ts`: con treinta días lo
+  llevaba casi toda la mesa.
+
+En el fichero es `*AAAA-MM-DD`, en el sitio del `~`: una línea lleva uno u otro.
+
 ## El ticket en el que estás
 
 Si el nombre de la rama lleva la clave de un ticket de tu mesa, su fila sale en
@@ -1431,7 +1450,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 261 tests
+claude plugin test .                # 264 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

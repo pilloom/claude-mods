@@ -524,3 +524,28 @@ test('lo que está en curso lleva su último movimiento, y el panel lo lee (1.37
   t.fields.updated = 'ayer'
   expect(linea()).not.toContain('~')
 })
+
+test('lo que está sin empezar lleva el día en que se creó, y el panel lo lee (1.38.0)', () => {
+  // A mediodía, para que la fecha local sea la misma en cualquier huso.
+  const t = i('A-1', ['pagos', 'login'], 'Task', '2026-11-10T12:00:00Z')
+  const linea = () => lineaDe(t, 'pagos', 'yo', [])
+  // Sin el campo, la línea de siempre.
+  expect(linea()).not.toContain('*')
+  t.fields.created = '2026-09-30T12:00:00Z'
+  expect(linea()).toContain('A-1  *2026-09-30  +login')
+  const leido = parseMesa(`## pagos (1)\n\n\`\`\`\n${linea()}\n\`\`\`\n`, 1).hilos[0]?.tickets[0]
+  expect(leido).toMatchObject({ summary: 'A-1', creado: '2026-09-30', otherThreads: '+login' })
+  expect(leido?.movido).toBeUndefined()
+  expect(lineaDe(t, 'pagos', 'yo', [], { fantasma: true })).not.toContain('*')
+  // Con las subtareas por empezar sigue esperando; con una en marcha, ya no.
+  const hija = (key: string) => ({ key: 'A-2', fields: { status: { statusCategory: { key } } } })
+  t.fields.subtasks = [hija('new')]
+  expect(linea()).toContain('*2026-09-30')
+  t.fields.subtasks = [hija('new'), hija('indeterminate')]
+  expect(linea()).not.toContain('*')
+  // En curso lleva su último movimiento, y no los dos.
+  t.fields.subtasks = []
+  t.fields.status = { statusCategory: { key: 'indeterminate' } }
+  expect(linea()).toContain('  ~2026-11-10')
+  expect(linea()).not.toContain('*')
+})

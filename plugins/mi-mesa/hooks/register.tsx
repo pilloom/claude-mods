@@ -11,6 +11,7 @@ import {
   comandoDe,
   conPegados,
   devolverNota,
+  diasEsperando,
   diasParado,
   envolver,
   filtrarHilos,
@@ -2202,7 +2203,10 @@ export const register: Register = (on, options) => {
         const suPr = conPr.get(t.key)
         const marcaPr = suPr && MARCA_PR[suPr.estado]
         // Los días parado (1.37.0), lo mismo: lo que midan, de su línea.
-        const dias = diasParado(t, entera.generated)
+        // Los que esperan en la cola (1.38.0) van en el mismo sitio, apagados: son
+        // muchos más, y en ámbar taparían a los que alguien dejó a medias.
+        const parado = diasParado(t, entera.generated)
+        const dias = parado ?? diasEsperando(t, entera.generated)
         const enDias = dias === undefined ? '' : ` ${dias}d`
         const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0) - (suPr ? 4 : 0) - enDias.length))
         if (enSangria) {
@@ -2262,7 +2266,7 @@ export const register: Register = (on, options) => {
                   </Text>,
                 ]}
             {enDias ? (
-              <Text key="parado" {...(esActual ? { color: FILA_ACTUAL.letra, bold: true } : { color: 'warning' })}>
+              <Text key="parado" {...(esActual ? { color: FILA_ACTUAL.letra, bold: true } : parado === undefined ? { dimColor: true } : { color: 'warning' })}>
                 {enDias}
               </Text>
             ) : null}

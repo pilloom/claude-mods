@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.38.0] — 2026-12-12
+
+- **Los que llevan mucho sin empezar también lo dicen**: `104d`, apagado, en los
+  que se crearon hace noventa días o más y siguen sin empezar. El ámbar se queda
+  para los que están a medias. Uno con alguna subtarea ya en marcha no lo lleva.
+  Solo con el generador del mod, y sale al regenerar la mesa con la `↻`.
+
 ## [1.37.0] — 2026-12-12
 
 - **Los tickets estancados lo dicen en su fila**: `12d`, en ámbar, en los que

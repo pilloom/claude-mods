@@ -25,6 +25,8 @@ export type Ticket = {
   progreso?: { hechas: number; total: number }
   /** El día de su último movimiento, si está en curso (`~2026-11-30` en la mesa, desde la 1.37.0). */
   movido?: string
+  /** El día en que se creó, si está sin empezar (`*2026-09-30` en la mesa, desde la 1.38.0). */
+  creado?: string
   /**
    * Un padre que **no** está en tu mesa, escrito solo para que sus subtareas
    * tengan contexto (marca `↑`). No cuenta como ticket y no se arranca.
