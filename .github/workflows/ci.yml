@@ -21,7 +21,8 @@ env:
   # Subirla es un cambio como otro cualquiera, con su PR.
   CLAUDE_VERSION: ${{ github.event_name == 'schedule' && 'latest' || inputs.claude || '2.1.346' }}
   # La más vieja en la que los mods tienen que cargar: un evento que el motor no
-  # conoce tumba el módulo entero, y con la de arriba no se ve.
+  # conoce tumba el módulo entero, y con la de arriba no se ve. Es la misma que
+  # declara cada mod en el `engines` de su plugin.json: se suben juntas.
   CLAUDE_MINIMA: '2.1.332'
   TYPESCRIPT_VERSION: 5.9.3
   DISABLE_AUTOUPDATER: '1'

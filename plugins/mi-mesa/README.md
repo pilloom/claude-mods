@@ -51,7 +51,9 @@ marketplace, no el del repo—, que es el id que piden `/plugin configure` y
 ## Qué necesita
 
 **Claude Code 2.1.332 o posterior**, la que prueba el CI como mínima. `claude
---version` dice la tuya y `claude update` la pone al día.
+--version` dice la tuya y `claude update` la pone al día. Con una más vieja, el mod
+no se instala ni se actualiza, y Claude Code dice qué versión pide (desde la
+1.41.2).
 
 Nada obligatorio salvo para la mesa: el post-it y el sonido se añaden solos
 donde haya con qué. La línea del PR y el PR de cada ticket necesitan `gh` con

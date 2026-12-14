@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.41.2] — 2026-12-14
+
+- **El mod declara la versión mínima de Claude Code**, la 2.1.332, en el
+  `engines` de su `plugin.json`. Con una más vieja, Claude Code no lo instala ni
+  lo actualiza y dice cuál hace falta: te quedas con la versión del mod que
+  tenías, en vez de sin panel y sin ningún mensaje.
+
 ## [1.41.1] — 2026-12-14
 
 - **El mod vuelve a cargar en la versión `stable` de Claude Code** (2.1.332).
