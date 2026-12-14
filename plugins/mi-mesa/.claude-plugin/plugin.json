@@ -1,6 +1,6 @@
 {
   "name": "mi-mesa",
-  "version": "1.41.2",
+  "version": "1.42.0",
   "engines": {
     "claude-code": ">=2.1.332"
   },

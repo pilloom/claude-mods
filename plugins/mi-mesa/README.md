@@ -26,7 +26,7 @@ firma-digital (4)
 ▶ 🐞 LAN-2754 ALTA La mesa no afirma dónde están los sin… 👁️ ▶️
   21      18 (Tú)             11         7          3
   ▼       ▼                   ▼          ▼          ▼
-🏁🐇╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴🚦
+🏁🐆╴╴╴╴╴╴🐇╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴🚦
 ▾ Últimos mensajes (4)
 12:31 una linea normal y el titulo de otro color
 12:11 quiero agregar algo al mod, has de cuenta que se divide…
@@ -392,7 +392,7 @@ cada uno su flecha y su cifra.
 ```
   21   19 18 (Tú)             11         7×2        3
   ▼    ▼  ▼                   ▼          ▼          ▼
-🏁🐇╴╴╴🐢╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴🚦
+🏁🐆╴╴╴🐇╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴🚦
 ```
 
 Cuenta **lo mismo que el marcador**: el mismo tramo de martes a lunes, el
@@ -403,14 +403,14 @@ trabajo hoja —subtareas sí, sus padres no— y por asignado al cerrarse.
 asignar incluido— más lo cerrado**. Es la misma meta para todos, y cada animal
 avanza con sus cerrados contra ella: delante va quien más cerró, y lo que falta
 hasta la 🏁 es lo que le queda al Team. Medido contra la mesa de cada uno no era
-parejo —quien tenía 1 abierto y cerró 1 iba al 50 % y se llevaba la liebre, por
+parejo —quien tenía 1 abierto y cerró 1 iba al 50 % y en cabeza, por
 delante de quien cerró 15 con 33 abiertos—. Lo normal es ir apiñados cerca de la
 salida: el Team rara vez despacha en una semana la mitad de lo que tiene.
 
 ```
                                               30 22 16 (Tú) 2
                                               ▼  ▼  ▼       ▼
-🏁╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐇╴🐢╴🐢╴╴🐢╴╴🐢🚦
+🏁╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐆╴🐇╴🐢╴╴🐢╴╴🐢🚦
 ```
 
 Ahí el que cerró 9 no lleva cifra: no cabía sin pisar la tuya, y la pierde él
@@ -430,13 +430,15 @@ delante de quien cerró 16 de 91.
 ```
   18        3            12                  16 (Tú)       4
   ▼         ▼            ▼                   ▼             ▼
-🏁╴🐇╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴🐢╴╴╴🚦
+🏁╴🐆╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐇╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐢╴╴╴╴╴🐢╴╴╴🚦
    18/2 90 %     3/3 50 %   12/20 38 %          16/75 18 %   4/36 10 %
 ```
 
-La liebre es de quien va más avanzado —y de todos los que empaten ahí—; el
-resto, tortugas. **Quien corre solo no lleva liebre** salvo que haya vaciado su
-mesa: una liebre al 18 % del camino diría que va bien.
+El guepardo 🐆 es de quien va más avanzado, la liebre 🐇 del segundo —y de todos
+los que empaten ahí— y, del tercero para atrás, tortugas 🐢 (desde la 1.42.0).
+**Quien corre solo no lleva guepardo** salvo que haya vaciado su mesa: uno al
+18 % del camino diría que va bien. Y quien no cerró nada es tortuga aunque sea el
+segundo.
 
 🔑 **Sin nombres, salvo el tuyo.** Es la misma decisión que el marcador: la
 comparación motiva y la lista de quién va último señala. Ves a cuánto estás del
@@ -453,7 +455,7 @@ primeras palabras** del nombre, sin acentos, y un empate lleva las de todos:
 ```
                                MA 6 AM 5      3 (Tú)      AG·AA 0
                                ▼    ▼         ▼              ▼
-🏁╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐇╴╴╴🐢╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴🐢🚦
+🏁╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴╴🐆╴╴╴🐇╴╴╴╴╴╴╴╴🐢╴╴╴╴╴╴╴╴╴╴╴╴╴🐢🚦
 ```
 
 Las iniciales solo se alargan si coinciden, y solo las que coinciden: con la
@@ -467,7 +469,7 @@ encendido. Apagado, la pista es la de siempre aunque la mesa los traiga, y el
 generador del mod solo los escribe con el ajuste encendido.
 
 🔑 **La pista va al revés —meta a la izquierda, salida a la derecha— por los
-emojis.** 🐇 y 🐢 miran a la izquierda en la fuente de emojis de macOS, y un
+emojis.** 🐆, 🐇 y 🐢 miran a la izquierda en la fuente de emojis de macOS, y un
 terminal no puede voltear un glifo: así corren hacia donde miran. 🏁 marca la
 meta y 🚦 la salida.
 
@@ -478,7 +480,7 @@ meta y 🚦 la salida.
   tuya.
 - Los que van **delante** se apartan hacia la meta: retrocederlos los pondría
   detrás de ti con más cierres, y la carrera mentiría.
-- Los demás que empatan entre sí son **una sola tortuga**, con `7×2`.
+- Los demás que empatan entre sí son **un solo animal**, con `7×2`.
 - Pegada a la salida, tu etiqueta crece hacia la meta y se lee `(Tú) 0`, para
   que la flecha siga cayendo debajo de la cifra.
 - Si alguien no cabe al apartarse, pierde su cifra antes que pisar la tuya.
@@ -1540,7 +1542,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 278 tests
+claude plugin test .                # 279 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

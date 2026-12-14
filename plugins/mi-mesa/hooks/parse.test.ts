@@ -602,14 +602,14 @@ test('carreraDe con abiertos: solo, con la mesa llena, no llegas a la meta', () 
   expect(cifras?.trimStart()).toBe('16 (Tú)')
   expect(cifras?.indexOf('16')).toBeGreaterThan(40)
   expect(flechas?.indexOf('▼')).toBe(cifras?.indexOf('16'))
-  // Solo y sin vaciar la mesa no hay liebre: no vas en cabeza de nadie.
-  expect(pista).not.toContain('🐇')
+  // Solo y sin vaciar la mesa no hay guepardo: no vas en cabeza de nadie.
+  expect(pista).not.toContain('🐆')
   expect(pista?.startsWith('🏁╴╴')).toBe(true)
 })
 
 test('carreraDe con abiertos: solo llega a la meta quien vacía su mesa', () => {
   const [, , pista] = plana(['5/0'], '5/0')
-  expect(pista?.startsWith('🏁🐇')).toBe(true)
+  expect(pista?.startsWith('🏁🐆')).toBe(true)
 })
 
 test('carreraDe con abiertos: el orden es de avance, no de cierres', () => {
@@ -620,8 +620,8 @@ test('carreraDe con abiertos: el orden es de avance, no de cierres', () => {
   const i4 = cifras?.lastIndexOf('4') ?? -1
   expect(i9).toBeLessThan(iTu)
   expect(iTu).toBeLessThan(i4)
-  // La liebre es del más avanzado, aunque cerrara menos que tú.
-  expect(pista?.indexOf('🐇')).toBeLessThan(pista?.indexOf('🐢') ?? 0)
+  // El guepardo es del más avanzado, aunque cerrara menos que tú.
+  expect(pista?.indexOf('🐆')).toBeLessThan(pista?.indexOf('🐢') ?? 0)
 })
 
 test('carreraDe con abiertos: quien cerró lo mismo que tú con otra mesa no eres tú', () => {
@@ -653,31 +653,31 @@ test('carreraDe con la meta del Team: delante va quien más cerró, no quien men
   const i1 = cifras?.lastIndexOf('1') ?? -1
   expect(iTu).toBeGreaterThanOrEqual(0)
   expect(iTu).toBeLessThan(i1)
-  // La liebre es tuya, y ya no estás en la meta: el Team tiene 99 por hacer.
-  expect(pista?.indexOf('🐇')).toBeGreaterThan(5)
-  expect(pista?.indexOf('🐇')).toBeLessThan(pista?.indexOf('🐢') ?? 0)
+  // El guepardo es tuyo, y ya no estás en la meta: el Team tiene 99 por hacer.
+  expect(pista?.indexOf('🐆')).toBeGreaterThan(5)
+  expect(pista?.indexOf('🐆')).toBeLessThan(pista?.indexOf('🐢') ?? 0)
 })
 
 test('carreraDe con la meta del Team: la misma cifra es el mismo sitio, sea cual sea su mesa', () => {
   const [cifras, flechas, pista] = plana(['15/33', '3/1', '3/40'], '15/33', 65, 99)
   expect(cifras).toContain('3×2')
   expect(flechas?.split('▼').length).toBe(3)
-  expect(pista?.match(/🐢/gu)?.length).toBe(1)
+  expect(pista?.match(/🐇/gu)?.length).toBe(1)
 })
 
 test('carreraDe con la meta del Team: apiñados en la salida, no se pierde ningún animal', () => {
   // Al 18, 16, 12, 4 y 3 % todos caen en las últimas columnas: el que
   // retrocedía para enseñar su cifra se sentaba encima de los de detrás.
   const [cifras, , pista] = plana(['18/2', '16/75', '12/20', '4/36', '3/3'], '16/75', 65, 100)
-  expect(pista?.match(/[🐇🐢]/gu)?.length).toBe(5)
+  expect(pista?.match(/[🐆🐇🐢]/gu)?.length).toBe(5)
   expect(cifras).toContain('16 (Tú)')
 })
 
-test('carreraDe con la meta del Team: solo, sin llegar, no hay liebre; nadie pasa la meta', () => {
-  expect(plana(['15/33'], '15/33', 65, 99)[2]).not.toContain('🐇')
+test('carreraDe con la meta del Team: solo, sin llegar, no hay guepardo; nadie pasa la meta', () => {
+  expect(plana(['15/33'], '15/33', 65, 99)[2]).not.toContain('🐆')
   // Un guion que se queda corto no saca a nadie de la pista: se recorta al 100 %.
   const [, , pista] = plana(['15/0', '2/0'], '15/0', 65, 10)
-  expect(pista?.startsWith('🏁🐇')).toBe(true)
+  expect(pista?.startsWith('🏁🐆')).toBe(true)
 })
 
 test('carreraDe: sin los abiertos de todos, la meta vuelve a ser el líder', () => {
@@ -685,18 +685,28 @@ test('carreraDe: sin los abiertos de todos, la meta vuelve a ser el líder', () 
   expect(plana([21, '18/40'], '18/40')[0]).toBe(plana([21, 18], 18)[0])
 })
 
-test('carreraDe: un solo corredor eres tú, con la liebre en la meta', () => {
+test('carreraDe: un solo corredor eres tú, con el guepardo en la meta', () => {
   expect(plana([16], 16)[0]).toBe('  16 (Tú)')
-  expect(plana([16], 16)[2]?.startsWith('🏁🐇')).toBe(true)
+  expect(plana([16], 16)[2]?.startsWith('🏁🐆')).toBe(true)
 })
 
-test('carreraDe: la liebre en la meta, tú donde te toca, y nada pasa del ancho', () => {
+test('carreraDe: el guepardo en la meta, tú donde te toca, y nada pasa del ancho', () => {
   const [cifras, flechas, pista] = plana([21, 18, 11, 7, 3], 18)
   expect(cifras).toBe('  21      18 (Tú)             11         7          3')
   expect(flechas).toBe('  ▼       ▼                   ▼          ▼          ▼')
-  expect(pista?.startsWith('🏁🐇')).toBe(true)
+  expect(pista?.startsWith('🏁🐆')).toBe(true)
   expect(pista?.endsWith('🚦')).toBe(true)
   for (const f of [cifras, flechas, pista]) expect(anchoEnTerminal(f ?? '')).toBeLessThan(65)
+})
+
+test('carreraDe: guepardo el primero, liebre el segundo, tortugas del tercero para atrás', () => {
+  const animales = (pista?: string) => pista?.match(/[🐆🐇🐢]/gu)?.join('')
+  expect(animales(plana([21, 18, 11, 7, 3], 18)[2])).toBe('🐆🐇🐢🐢🐢')
+  // Se empata por avance: dos en cabeza son dos guepardos, y dos segundos, dos liebres.
+  expect(animales(plana([21, 21, 11, 3], 21)[2])).toBe('🐆🐆🐇🐢')
+  expect(animales(plana([21, 11, 11, 3], 11)[2])).toBe('🐆🐇🐇🐢')
+  // Quien no cerró nada no es segundo de nadie.
+  expect(animales(plana([21, 0], 21)[2])).toBe('🐆🐢')
 })
 
 test('carreraDe: quien empata contigo o va pegado detrás retrocede', () => {
@@ -708,7 +718,7 @@ test('carreraDe: quien va pegado delante se aparta hacia la meta', () => {
   expect(plana([21, 19, 18, 11, 7, 3], 18)[0]).toBe('  21   19 18 (Tú)             11         7          3')
 })
 
-test('carreraDe: los demás que empatan son una tortuga con ×n', () => {
+test('carreraDe: los demás que empatan son un solo animal con ×n', () => {
   expect(plana([21, 18, 11, 7, 7, 3], 18)[0]).toBe('  21      18 (Tú)             11         7×2        3')
 })
 
@@ -718,7 +728,7 @@ test('carreraDe: pegada a la salida tu etiqueta se lee al revés', () => {
   expect(pista?.endsWith('🐢🚦')).toBe(true)
 })
 
-test('carreraDe: si vas primero la liebre es tuya; sin cierres o sin ancho no hay carrera', () => {
+test('carreraDe: si vas primero el guepardo es tuyo; sin cierres o sin ancho no hay carrera', () => {
   expect(plana([21, 15, 11], 21)[0]?.startsWith('  21 (Tú)')).toBe(true)
   expect(plana([0, 0], 0)).toEqual([])
   expect(plana([5, 3], 3, 20)).toEqual([])

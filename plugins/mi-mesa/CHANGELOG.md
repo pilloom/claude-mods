@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.42.0] — 2026-12-14
+
+- **Un guepardo 🐆 en la carrera**: es de quien va primero. La liebre 🐇 pasa al
+  segundo y, del tercero para atrás, tortugas 🐢. Los que empatan llevan el mismo
+  animal, y quien no cerró nada es tortuga aunque vaya segundo.
+
 ## [1.41.2] — 2026-12-14
 
 - **El mod declara la versión mínima de Claude Code**, la 2.1.332, en el
