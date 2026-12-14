@@ -43,10 +43,12 @@ pnpm exec tsc -p       plugins/<nombre>   # los tipos (ver el README del mod)
 
 ## El CI
 
-Cada PR contra `main` pasa esos mismos tres comandos en GitHub, en dos jobs
+Cada PR contra `main` pasa esos mismos tres comandos en GitHub, en tres jobs
 (`.github/workflows/ci.yml`), sin login ni secretos:
 
 - **`tests`**: `validate` y `test` de cada mod.
+- **`minima`**: lo mismo con la versión más vieja de Claude Code en la que los
+  mods tienen que cargar (`CLAUDE_MINIMA`).
 - **`tipos`**: genera los tipos del motor y pasa `tsc`. El motor solo los
   escribe en una sesión interactiva, así que `scripts/generar-tipos.sh` abre una
   en un terminal simulado, con una clave falsa. Es un apaño: si falla con «No se

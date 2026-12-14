@@ -278,6 +278,22 @@ async function alPie($: EngineInterface, hacer: () => Promise<unknown>): Promise
   }
 }
 
+/**
+ * Pone el estado que dice el motor, en cada ciclo (1.41.1).
+ *
+ * 🔴 Sin el evento `session.state`, que lo diría al momento: no existe en la
+ * 2.1.332, la `stable`, y un evento que el motor no conoce no deja cargar el
+ * módulo entero. Ni con `try`: lo rechaza al leer el código, sin ejecutarlo.
+ */
+async function refreshEstado($: EngineInterface): Promise<void> {
+  try {
+    const status = (await $.session.info()).state?.status
+    if (status && status !== (await read($, estado))) await update($, estado, () => status)
+  } catch {
+    // Sin saberlo se queda el que pusieron los turnos.
+  }
+}
+
 /*
  * Dos parejas casi iguales y no una con el atom de parámetro: el motor exige
  * que cada `read` y cada `update` nombre su atom, para saber qué toca el mod.
@@ -2118,6 +2134,7 @@ export const register: Register = (on, options) => {
       void refreshPr($)
       void refreshPrs($)
       void refreshTema($)
+      void refreshEstado($)
       await refresh($)
       await refreshNotas($)
       await caducarBorradas($)
@@ -2176,6 +2193,8 @@ export const register: Register = (on, options) => {
       void update($, prompts, prev => [{ text, at: Date.now(), ...(entero === text ? {} : { entero }) }, ...prev].slice(0, ULTIMOS)).catch(
         () => {},
       )
+      // Una orden con `/` puede no abrir turno: si lo abre, lo dice el ciclo.
+      void update($, estado, () => 'busy').catch(() => {})
     }
     void ponerAlDia($).catch(() => {})
     return next(e)
@@ -2247,6 +2266,16 @@ export const register: Register = (on, options) => {
     if (suena && e.reason === 'answer' && e.agentId === undefined && !e.isAborted) {
       void $.audio.play({ asset: SONIDO }).catch(() => {})
     }
+    // Solo el bucle principal, acabe como acabe. Sin `await`: es un adorno y no
+    // puede retrasar la respuesta. Si queda un agente detrás, lo dice el ciclo.
+    if (e.agentId === undefined) {
+      void update($, estado, () => 'idle').catch(() => {})
+      // El nombre automático llega con el primer turno, y es ahora cuando Claude
+      // acaba de abrir un PR o de subir algo.
+      void refreshSesion($)
+      void refreshPr($, true)
+      void refreshPrs($, true)
+    }
     return res
   })
 
@@ -2278,18 +2307,6 @@ export const register: Register = (on, options) => {
     const desde = Math.min(tope, Math.max(0, Math.min(prev, tope) + e.by))
     if (desde !== prev) await update($, vista, () => desde)
     return {}
-  })
-
-  on('session.state', async ($, e, next) => {
-    await update($, estado, () => e.status).catch(() => {})
-    // El nombre automático llega con el primer turno. Sin `await`: es un adorno
-    // y no puede retrasar a la sesión.
-    void refreshSesion($).catch(() => {})
-    // Al acabar el turno, en el momento: es cuando Claude acaba de abrir un PR
-    // o de subir algo.
-    void refreshPr($, e.status === 'idle')
-    void refreshPrs($, e.status === 'idle')
-    return next(e)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
