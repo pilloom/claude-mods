@@ -991,22 +991,23 @@ const PISTA_MIN = 20
  * salida a la derecha, y en ella un animal por cifra con su flecha y su número
  * encima. Devuelve nada cuando no hay con qué pintarla.
  *
- * 🔑 **La pista va al revés —meta a la izquierda— por los emojis**: 🐇 y 🐢
- * miran a la izquierda en la fuente de emojis de macOS, y un terminal no puede
- * voltear un glifo. Así corren hacia donde miran.
+ * 🔑 **La pista va al revés —meta a la izquierda— por los emojis**: 🐆, 🐇
+ * y 🐢 miran a la izquierda en la fuente de emojis de macOS, y un terminal no
+ * puede voltear un glifo. Así corren hacia donde miran.
  *
  * Cómo se reparte:
  * - Cada animal a la distancia de la meta que le toca **según lo que cerró
  *   contra el trabajo del Team** (`meta`): la misma meta para todos, así que
  *   va delante quien más cerró. Sin `meta`, contra su propia mesa —cerrados más
  *   abiertos—, y si tampoco hay abiertos, en proporción al líder.
- * - Encima va la cifra de **cerrados**; el avance lo dice la posición. La
- *   liebre es de quien va más avanzado, y de todos los que empaten ahí.
+ * - Encima va la cifra de **cerrados**; el avance lo dice la posición. El
+ *   guepardo es de quien va más avanzado y la liebre del segundo, y de todos
+ *   los que empaten ahí; del tercero para atrás, tortugas.
  * - **Tú vas donde te toca, siempre.** Quien te pisa se aparta: los que van
  *   detrás de ti —y los que empatan contigo, como el empate con la banca—
  *   **retroceden** hacia la salida, y los que van delante se apartan **hacia la
  *   meta**, porque retrocederlos los pondría detrás de ti con más cierres.
- * - Los demás que empatan entre sí son **una sola tortuga**, con `7×2`.
+ * - Los demás que empatan entre sí son **un solo animal**, con `7×2`.
  * - Pegada a la salida, tu etiqueta crece hacia la meta y se lee `(Tú) 0`,
  *   para que la flecha siga cayendo debajo de la cifra.
  * - Si al apartarse alguien no cabe, pierde su cifra y su flecha antes que
@@ -1042,7 +1043,7 @@ export function carreraDe(
    * 🔑 **Desde la 1.9.0 la meta es del Team** cuando el guion escribe `meta`:
    * todo lo que el Team tenía que hacer en el tramo —lo pendiente, sin asignar
    * incluido, más lo cerrado—. Contra la mesa de cada uno no era parejo: quien
-   * tenía 1 abierto y cerró 1 iba al 50 % y se llevaba la liebre, por delante
+   * tenía 1 abierto y cerró 1 iba al 50 % y iba en cabeza, por delante
    * de quien cerró 15 con 33 abiertos. Con una sola meta, delante va quien más
    * cerró, y nadie la pasa: un guion que se queda corto se recorta al 100 %.
    */
@@ -1084,7 +1085,7 @@ export function carreraDe(
     // Se agrupa por lo que se PINTA —la cifra y el sitio—, no por el dorsal
     // entero: `0/1` y `0/50` están los dos al 0 %, con la misma cifra encima, y
     // como dos corredores el segundo no cabía en la salida y desaparecía de la
-    // pista. Juntos son una tortuga con `0×2`, como cualquier otro empate.
+    // pista. Juntos son un solo animal con `0×2`, como cualquier otro empate.
     const k = deMesa ? `${d.cerrados}@${avance(d)}` : String(d.cerrados)
     const prev = resto.get(k)
     const quien = iniciales.get(d)
@@ -1118,6 +1119,10 @@ export function carreraDe(
     colores: nombrados && quienes.length === n ? colores : [],
   }))
   const pMax = Math.max(pYo, ...otros.map(o => o.p))
+  // El segundo es el siguiente avance, no la siguiente persona: con dos
+  // empatados en cabeza, los dos son guepardo y la liebre es de quien los sigue.
+  // Con 0 no hay segundo: una liebre parada en la salida diría que corre.
+  const pSegundo = Math.max(0, ...[pYo, ...otros.map(o => o.p)].filter(p => p < pMax))
 
   /** Dónde empieza la etiqueta, en columnas desde el borde izquierdo. */
   const inicio = (r: Corredor): number => {
@@ -1192,10 +1197,11 @@ export function carreraDe(
     if (tomadas.has(x) || tomadas.has(x + 1)) continue
     tomadas.add(x)
     tomadas.add(x + 1)
-    // Quien corre solo no va «en cabeza» de nadie: la liebre solo es suya si
-    // vació la mesa. Si no, una liebre a un 18 % del camino diría que va bien.
-    const liebre = r.p === pMax && (otros.length > 0 || r.p >= 1)
-    pista[x] = liebre ? '🐇' : '🐢'
+    // Quien corre solo no va «en cabeza» de nadie: el guepardo solo es suyo
+    // si vació la mesa. Si no, uno a un 18 % del camino diría que va bien.
+    const guepardo = r.p === pMax && (otros.length > 0 || r.p >= 1)
+    const liebre = r.p > 0 && r.p === pSegundo
+    pista[x] = guepardo ? '🐆' : liebre ? '🐇' : '🐢'
     pista[x + 1] = ''
     if (!r.cifra) continue
     const i = inicio(r)
