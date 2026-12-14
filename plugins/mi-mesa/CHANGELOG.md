@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.41.1] — 2026-12-14
+
+- **El mod vuelve a cargar en la versión `stable` de Claude Code** (2.1.332).
+  Desde la 1.26.0 usaba un evento, `session.state`, que esa versión no tiene, y
+  con eso no cargaba nada: ni panel, ni órdenes, ni sonido. Volver a la 1.40.0 no
+  lo arreglaba.
+- Los botones del pie se apagan al enviar un mensaje y se encienden al acabar el
+  turno. Un agente que sigue en segundo plano tarda hasta 15 s en apagarlos;
+  pulsarlos entretanto no envía nada.
+- El CI prueba los mods también con la 2.1.332.
+
 ## [1.41.0] — 2026-12-12
 
 - **Limpiar los tickets viejos**: pulsar los días en gris de uno tuyo —`104d`—

@@ -2263,7 +2263,6 @@ test('la casilla va antes que las flechas: filtrar las quita y no puede llevarse
 function sesion(on: On): { status: 'busy' | 'waiting' | 'idle' } {
   const s: { status: 'busy' | 'waiting' | 'idle' } = { status: 'idle' }
   on('session.info', async () => ({ value: { state: { status: s.status } } }) as never)
-  on('session.state', async (_, e) => ({ status: e.status }))
   on('ui.toast', async () => ({ value: undefined }) as never)
   return s
 }
@@ -2301,31 +2300,68 @@ test('Sí y No se envían al momento como tuyos, y Clear y Exit corren su orden 
   }
 })
 
-test('con Claude trabajando o esperando, los botones del pie no se dejan pulsar (1.26.0)', async ($, on) => {
+test('con Claude trabajando, los botones del pie no se dejan pulsar hasta que acaba el turno (1.26.0)', async ($, on) => {
+  const clock = mock.clock(on)
   ficheros(on, ROOT, MD)
   sinGit(on)
   abre(on)
   const s = sesion(on)
   const lista = enviados(on)
+  on('turn.complete', async (_, e) => ({ text: e.answer }))
+  on('audio.play', async () => ({ value: undefined }) as never)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount(montado(40))
-  for (const status of ['busy', 'waiting'] as const) {
-    s.status = status
-    await $.session.state((status === 'waiting' ? { status, waitingFor: 'permission prompt' } : { status }) as never)
+  const seDejan = async () => {
+    await clock.settle()
     await ui.redraw(montado(40).props)
+    const hay = []
     for (const key of ['responder-si', 'responder-no', 'limpiar-contexto', 'salir']) {
-      expect(await ui.find({ type: 'Button', key })).toBeUndefined()
+      hay.push((await ui.find({ type: 'Button', key })) !== undefined)
     }
-    expect(await ui.find({ type: 'Text', text: ' Sí ' })).toBeDefined()
+    expect(new Set(hay).size).toBe(1)
+    return hay[0]
   }
+  // Una orden puede no abrir turno: no apaga nada.
+  await $.prompt.submit({ text: '/nota algo' } as never)
+  expect(await seDejan()).toBe(true)
+  s.status = 'busy'
+  await $.prompt.submit({ text: 'hola' } as never)
+  expect(await seDejan()).toBe(false)
+  expect(await ui.find({ type: 'Text', text: ' Sí ' })).toBeDefined()
+  // Acabar un subagente no es acabar el turno.
+  await $.turn.complete(turno({ agentId: 'a1' }))
+  expect(await seDejan()).toBe(false)
+  // Interrumpido también acaba.
   s.status = 'idle'
-  await $.session.state({ status: 'idle' } as never)
-  await ui.redraw(montado(40).props)
-  expect(await ui.find({ type: 'Button', key: 'responder-si' })).toBeDefined()
+  await $.turn.complete(turno({ reason: 'aborted', isAborted: true }))
+  expect(await seDejan()).toBe(true)
   // Dibujado parado, pero el motor ya trabaja: no se encola nada.
+  lista.length = 0
   s.status = 'busy'
   await ui.press({ key: 'responder-si' })
   expect(lista).toEqual([])
+  await ui.unmount()
+})
+
+test('lo que los turnos no dicen lo pone el ciclo: un agente detrás o un diálogo abierto (1.41.1)', async ($, on) => {
+  const clock = mock.clock(on)
+  ficheros(on, ROOT, MD)
+  sinGit(on)
+  abre(on)
+  const s = sesion(on)
+  on('command.register', async () => ({ value: undefined }) as never)
+  on('tool.register', async () => ({ value: undefined }) as never)
+  on('session.start', async (_, e) => e as never)
+  await ($ as { session: { start: (e: unknown) => Promise<unknown> } }).session.start({ source: 'startup', cwd: ROOT })
+  await clock.settle()
+  const ui = await $.ui.mount(montado(40))
+  for (const status of ['busy', 'idle', 'waiting', 'idle'] as const) {
+    s.status = status
+    await clock.advance(15_000)
+    await clock.settle()
+    await ui.redraw(montado(40).props)
+    expect((await ui.find({ type: 'Button', key: 'responder-si' })) !== undefined).toBe(status === 'idle')
+  }
   await ui.unmount()
 })
 

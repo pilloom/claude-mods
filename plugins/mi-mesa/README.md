@@ -50,6 +50,9 @@ marketplace, no el del repo—, que es el id que piden `/plugin configure` y
 
 ## Qué necesita
 
+**Claude Code 2.1.332 o posterior**, la que prueba el CI como mínima. `claude
+--version` dice la tuya y `claude update` la pone al día.
+
 Nada obligatorio salvo para la mesa: el post-it y el sonido se añaden solos
 donde haya con qué. La línea del PR y el PR de cada ticket necesitan `gh` con
 la sesión iniciada (`gh auth login`); sin él, no salen.
@@ -1278,7 +1281,8 @@ escribir. Actúan al momento, sin confirmación:
 Lo que tuvieras a medias en el prompt se queda. Solo se dejan pulsar **con
 Claude parado**: mientras trabaja —también un agente en segundo plano— salen
 apagados, porque un «sí» enviado a mitad de un turno se queda en cola y puede
-acabar contestando a una pregunta que no habías leído.
+acabar contestando a una pregunta que no habías leído. Un agente que sigue tras
+el turno tarda hasta 15 s en apagarlos; pulsarlos entretanto avisa y no envía.
 
 **No contestan a los diálogos** de permisos ni a las preguntas con opciones:
 esos se responden donde salen, y mientras hay uno abierto los botones están
@@ -1534,7 +1538,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 277 tests
+claude plugin test .                # 278 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

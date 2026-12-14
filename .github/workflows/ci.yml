@@ -20,6 +20,9 @@ env:
   # Fija en los PR, para que ninguno se ponga rojo por una versión ajena.
   # Subirla es un cambio como otro cualquiera, con su PR.
   CLAUDE_VERSION: ${{ github.event_name == 'schedule' && 'latest' || inputs.claude || '2.1.346' }}
+  # La más vieja en la que los mods tienen que cargar: un evento que el motor no
+  # conoce tumba el módulo entero, y con la de arriba no se ve.
+  CLAUDE_MINIMA: '2.1.332'
   TYPESCRIPT_VERSION: 5.9.3
   DISABLE_AUTOUPDATER: '1'
 
@@ -37,6 +40,25 @@ jobs:
       - name: Instalar Claude Code
         run: |
           npm install --global "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+          claude --version
+      - name: Validar los mods
+        run: for mod in plugins/*/; do claude plugin validate "$mod"; done
+      - name: Tests de los mods
+        run: for mod in plugins/*/; do claude plugin test "$mod"; done
+
+  minima:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar la versión mínima de Claude Code
+        run: |
+          npm install --global "@anthropic-ai/claude-code@$CLAUDE_MINIMA"
           claude --version
       - name: Validar los mods
         run: for mod in plugins/*/; do claude plugin validate "$mod"; done
