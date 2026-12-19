@@ -1,0 +1,8 @@
+{
+  // Sin `claude-code-mcp`, como en mi-mesa: con muchos servidores MCP
+  // conectados, esos tipos agotan el tope de instanciaciones de `tsc`.
+  "extends": "./.claude-plugin/types/tsconfig.json",
+  "compilerOptions": {
+    "types": ["claude-code", "claude-code-tools"]
+  }
+}

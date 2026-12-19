@@ -26,6 +26,7 @@ en el ámbito user sí carga en esa sesión local, y dibuja igual.
 | Mod | Qué hace |
 |-----|----------|
 | [`mi-mesa`](plugins/mi-mesa/) | Un panel con el post-it de `NOTAS.md` —que se escribe pidiéndolo o con `/nota`—, tus tickets abiertos agrupados por hilo —las subtareas debajo de su historia— con el marcador de la semana —lo que se abre contra lo que se cierra— y la carrera del Team al pie, y los últimos mensajes que le pasaste a Claude Code; y un sonido al acabar el turno. |
+| [`mi-cuota`](plugins/mi-cuota/) | Una fila encima del prompt con lo que llevas hoy de tu cuota semanal de Claude contra lo que tocaría a esta hora, repartiendo la semana en partes iguales y acumulando lo que sobró o faltó. |
 
 ## Añadir un mod nuevo
 
