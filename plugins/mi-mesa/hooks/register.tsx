@@ -16,6 +16,7 @@ import {
   DIAS_ESPERANDO,
   diasEsperando,
   diasParado,
+  dichoBloqueo,
   envolver,
   filtrarHilos,
   fraseDeAnalizar,
@@ -2301,7 +2302,8 @@ export const register: Register = (on, options) => {
     // El título abierto suma filas que aquí no se saben contar sin el ancho:
     // se cuenta de más, una por cada 20 caracteres, y el dibujado recorta.
     const leyendo = await read($, abierto)
-    const titulo = leyendo ? m.hilos.flatMap(h => h.tickets).find(t => t.key === leyendo)?.summary : undefined
+    const leido = leyendo ? m.hilos.flatMap(h => h.tickets).find(t => t.key === leyendo) : undefined
+    const titulo = `${leido?.summary ?? ''}${dichoBloqueo(leido?.bloqueos)}`
     const tope = Math.max(0, filasDeMesa(m) + (titulo ? Math.ceil(titulo.length / 20) : 0) - 1)
     const prev = await read($, vista)
     const desde = Math.min(tope, Math.max(0, Math.min(prev, tope) + e.by))
@@ -2629,7 +2631,8 @@ export const register: Register = (on, options) => {
         // El título entero, envuelto al ancho y sangrado bajo la fila, como
         // filas de la mesa: así la ventana las cuenta y se desplaza por ellas.
         if (abiertoEste) {
-          envolver(t.summary, width - 7).forEach((l, j) =>
+          const lineas = [t.summary, dichoBloqueo(t.bloqueos)].filter(Boolean).flatMap(s => envolver(s, width - 7))
+          lineas.forEach((l, j) =>
             filas.push(
               <Text key={`titulo-${t.key}-${j}`} color="cyan">
                 {`    ${l}`}

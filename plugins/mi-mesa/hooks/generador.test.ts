@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activos, agrupar, consultas, diaDeLaSemana, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
+import { activos, agrupar, bloqueosDe, consultas, diaDeLaSemana, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
 import type { Cliente, ConfigJira, Issue } from './generador'
 import { base64, clienteJira } from './jira'
 import { parseMesa } from './parse'
@@ -548,6 +548,69 @@ test('lo que está sin empezar lleva el día en que se creó, y el panel lo lee 
   t.fields.status = { statusCategory: { key: 'indeterminate' } }
   expect(linea()).toContain('  ~2026-11-10')
   expect(linea()).not.toContain('*')
+})
+
+test('un enlace «is blocked by» sin terminar pone 🚧 y dice cuál, y el panel lo lee (1.43.0)', () => {
+  const BLOCKS = { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' }
+  const otro = (key: string, cat: string) => ({ key, fields: { status: { statusCategory: { key: cat } } } })
+  const t = i('A-1', ['pagos', 'login'], 'Task', '2026-11-10T12:00:00Z')
+  t.fields.created = '2026-11-01T12:00:00Z'
+  const linea = () => lineaDe(t, 'pagos', 'yo', [])
+  const marca = () => linea().slice(0, 2)
+  // Ni el que bloquea a otros, ni el relacionado, ni el bloqueo ya terminado.
+  t.fields.issuelinks = [
+    { type: BLOCKS, outwardIssue: otro('A-7', 'new') },
+    { type: { name: 'Relates', inward: 'relates to', outward: 'relates to' }, inwardIssue: otro('A-8', 'new') },
+    { type: BLOCKS, inwardIssue: otro('A-9', 'done') },
+  ]
+  expect(marca()).toBe('· ')
+  expect(linea()).not.toContain('⛔')
+  // Los que faltan por terminar, también los que no están en la mesa.
+  t.fields.issuelinks.push({ type: BLOCKS, inwardIssue: otro('B-2', 'new') }, { type: BLOCKS, inwardIssue: otro('A-3', 'indeterminate') })
+  t.fields.subtasks = [{ key: 'A-2', fields: { status: { statusCategory: { key: 'new' } } } }]
+  expect(marca()).toBe('🚧')
+  expect(linea()).toContain('A-1  ⛔B-2,A-3  [0/1]  *2026-11-01  +login')
+  const leido = parseMesa(`## pagos (1)\n\n\`\`\`\n${linea()}\n\`\`\`\n`, 1).hilos[0]?.tickets[0]
+  expect(leido).toMatchObject({ mark: '🚧', summary: 'A-1', bloqueos: ['B-2', 'A-3'], progreso: { hechas: 0, total: 1 }, creado: '2026-11-01' })
+  // El padre de contexto no es trabajo tuyo: ni marca ni bloqueos.
+  expect(lineaDe(t, 'pagos', 'yo', [], { fantasma: true })).not.toContain('⛔')
+  // En curso y bloqueado gana el 🚧, y el `~` sigue diciendo que está en curso.
+  t.fields.subtasks = []
+  t.fields.status = { statusCategory: { key: 'indeterminate' } }
+  expect(marca()).toBe('🚧')
+  expect(linea()).toContain('  ~2026-11-10')
+})
+
+test('el bloqueo se reconoce por cómo se lee desde el bloqueado, en español y con el tipo al revés (1.43.0)', () => {
+  const b = { key: 'A-2', fields: { status: { statusCategory: { key: 'new' } } } }
+  const con = (l: NonNullable<Issue['fields']['issuelinks']>[number]) => {
+    const t = i('A-1')
+    t.fields.issuelinks = [l]
+    return bloqueosDe(t)
+  }
+  expect(con({ type: { name: 'Bloqueo', inward: 'está bloqueado por', outward: 'bloquea a' }, inwardIssue: b })).toEqual(['A-2'])
+  expect(con({ type: { name: 'Bloqueo', inward: 'está bloqueado por', outward: 'bloquea a' }, outwardIssue: b })).toEqual([])
+  expect(con({ type: { name: 'Dep', inward: 'blocks', outward: 'is blocked by' }, outwardIssue: b })).toEqual(['A-2'])
+  expect(con({ type: { name: 'Blocks', inward: 'est bloqué par', outward: 'bloque' }, inwardIssue: b })).toEqual(['A-2'])
+  // Sin estado no consta que esté terminado.
+  expect(con({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: 'A-2' } })).toEqual(['A-2'])
+  // La etiqueta sigue marcando sola, sin decir qué lo bloquea.
+  expect(lineaDe(i('A-1', ['bloqueado-por-legal']), 'x', 'yo', [])).toMatch(/^🚧 ✅ A-1 +med  A-1$/u)
+})
+
+test('la mesa pide los enlaces a Jira (1.43.0)', async () => {
+  const pedidos: string[][] = []
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async (jql, campos) => {
+      if (jql.includes('currentUser()')) pedidos.push([...campos])
+      return []
+    },
+  }
+  await generar(cliente, CFG, new Date(2026, 10, 15, 12))
+  expect(pedidos).toHaveLength(1)
+  expect(pedidos[0]).toContain('issuelinks')
 })
 
 test('para cerrar, solo los estados de hecho que no piden rellenar nada, y el cambio va sin cuerpo de vuelta (1.41.0)', async () => {

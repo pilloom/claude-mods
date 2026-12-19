@@ -102,8 +102,21 @@ export type Issue = {
     } | null
     /** Las subtareas, con su estado: de aquí sale el `hechas/total`. */
     subtasks?: { key?: string; fields?: { status?: { statusCategory?: { key?: string } } | null } }[]
+    /**
+     * Los enlaces con otros tickets (desde la 1.43.0). Cada uno trae el otro
+     * extremo con su estado: en `inwardIssue` si la relación se lee con
+     * `type.inward`, y en `outwardIssue` si con `type.outward`.
+     */
+    issuelinks?: {
+      type?: { name?: string; inward?: string; outward?: string }
+      inwardIssue?: Enlazado
+      outwardIssue?: Enlazado
+    }[]
   }
 }
+
+/** El otro extremo de un enlace, con lo justo. */
+type Enlazado = { key?: string; fields?: { status?: { statusCategory?: { key?: string } } | null } }
 
 /** Lo mínimo que el generador le pide a Jira. */
 export type Cliente = {
@@ -431,9 +444,38 @@ export function creadoDe(issue: Issue): string | undefined {
   return Number.isNaN(at) ? undefined : fechaLocal(new Date(at))
 }
 
+/** «is blocked by», «está bloqueado por»: cómo se lee el enlace desde el bloqueado. */
+const BLOQUEADO_POR = /\b(blocked|bloquead[oa])\b/iu
+
+/**
+ * Las claves de los tickets **sin terminar** que bloquean a este, por sus
+ * enlaces de Jira (1.43.0).
+ *
+ * El estado es el que trae el propio enlace: quien bloquea puede ser de otro
+ * repo o de otra persona, y no estar en la mesa.
+ *
+ * Cuenta la relación leída desde este ticket, así que «blocks» y «relates to»
+ * quedan fuera. Es de lo poco que se decide por nombre, porque Jira no marca
+ * de otra forma qué enlace bloquea; el tipo de fábrica, `Blocks`, vale aunque
+ * su texto esté en otro idioma. Si el enlace no trae estado, cuenta: no consta
+ * que esté terminado.
+ */
+export function bloqueosDe(issue: Issue): string[] {
+  const ks = new Set<string>()
+  for (const { type, inwardIssue, outwardIssue } of issue.fields.issuelinks ?? []) {
+    const otro = inwardIssue ?? outwardIssue
+    const relacion = (inwardIssue ? type?.inward : type?.outward) ?? ''
+    const deFabrica = inwardIssue !== undefined && /^blocks$/iu.test(type?.name?.trim() ?? '')
+    if (!deFabrica && !BLOQUEADO_POR.test(relacion)) continue
+    if (otro?.key === undefined || !CLAVE_TICKET.test(otro.key)) continue
+    if (otro.fields?.status?.statusCategory?.key !== 'done') ks.add(otro.key)
+  }
+  return [...ks]
+}
+
 /**
  * Una línea de ticket, en el formato que lee `leerTicket` de `parse.ts`:
- * `marca tipo clave prioridad resumen [hechas/total] ↑PADRE +hilos → quién`.
+ * `marca tipo clave prioridad resumen ⛔BLOQUEOS [hechas/total] ↑PADRE +hilos → quién`.
  *
  * `fantasma` es el padre que no está en tu mesa: va con `↑` en el sitio de la
  * marca, y el panel lo pinta apagado y sin `▷`. Un panel de antes de la
@@ -445,6 +487,13 @@ export function creadoDe(issue: Issue): string | undefined {
  *
  * El `[2/4]` y el `↑PADRE` van en la cola y no en una columna nueva por lo
  * mismo: un panel viejo los deja pegados al resumen, pero lee la línea.
+ *
+ * `⛔A-1,A-2` es lo que lo bloquea por enlaces (1.43.0): ver `bloqueosDe`. Va
+ * pegado al resumen, el primero de la cola, para que un panel anterior siga
+ * leyendo las demás columnas.
+ *
+ * 🔑 **El `🚧` gana al `▶`**, venga de la etiqueta o de un enlace: que esté
+ * atascado es lo que hay que ver, y que está en curso lo sigue diciendo su `~`.
  */
 export function lineaDe(
   issue: Issue,
@@ -454,7 +503,8 @@ export function lineaDe(
   como: { fantasma?: boolean } = {},
 ): string {
   const f = issue.fields
-  const bloqueado = (f.labels ?? []).some(l => BLOQUEO.test(String(l)))
+  const bloqueos = como.fantasma ? [] : bloqueosDe(issue)
+  const bloqueado = bloqueos.length > 0 || (f.labels ?? []).some(l => BLOQUEO.test(String(l)))
   const marca = como.fantasma
     ? '↑ '
     : bloqueado
@@ -476,7 +526,7 @@ export function lineaDe(
   const creado = como.fantasma ? undefined : creadoDe(issue)
   return (
     `${marca} ${emojiDeTipo(issue)} ${issue.key.padEnd(9)} ${prioridadCorta(f.priority?.name).padEnd(4)} ` +
-    `${recortarTexto(f.summary, TITULO_MAX)}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}${movido ? `  ~${movido}` : ''}${creado ? `  *${creado}` : ''}` +
+    `${recortarTexto(f.summary, TITULO_MAX)}${bloqueos.length ? `  ⛔${bloqueos.join(',')}` : ''}${progreso ? `  [${progreso}]` : ''}${padre ? `  ↑${padre}` : ''}${movido ? `  ~${movido}` : ''}${creado ? `  *${creado}` : ''}` +
     `${otros.length ? `  +${otros.join(',')}` : ''}${quien}`
   )
 }
@@ -665,7 +715,7 @@ export function consultas(cfg: ConfigJira, campoTeam: number | undefined, desde:
   }
 }
 
-const CAMPOS_MESA = ['summary', 'labels', 'updated', 'created', 'priority', 'status', 'issuetype', 'assignee', 'parent', 'subtasks']
+const CAMPOS_MESA = ['summary', 'labels', 'updated', 'created', 'priority', 'status', 'issuetype', 'assignee', 'parent', 'subtasks', 'issuelinks']
 /** Los de las subtareas pedidas por su padre: los de la mesa y quién las creó. */
 const CAMPOS_HIJAS = [...CAMPOS_MESA, 'reporter']
 /** Claves por consulta en un `parent in (…)`: un JQL largo Jira lo rechaza. */
@@ -877,7 +927,7 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
     `**${plural(enMesa.length, 'ticket')}** en **${plural(grupos.length, 'hilo')}**: ${sup ? 'todo lo abierto, de quien sea y sin asignar' : 'lo abierto que tienes asignado o creaste'}.`,
     '',
     'Columnas: `▶` ya empezado · `·` sin empezar · `🚧` bloqueado · tipo (`🐞` error · `✅` tarea · ' +
-      '`📖` historia · `❔` otro) · clave · prioridad · resumen · `[hechas/total]` sus subtareas · ' +
+      '`📖` historia · `❔` otro) · clave · prioridad · resumen · `⛔` qué lo bloquea · `[hechas/total]` sus subtareas · ' +
       '`↑` de quién es subtarea · `+` otros hilos · `→` quién lo tiene, si no eres tú.',
     '',
     'Cada subtarea va debajo de su padre, en el hilo del padre. El padre que no es tuyo sale con `↑` en el ' +

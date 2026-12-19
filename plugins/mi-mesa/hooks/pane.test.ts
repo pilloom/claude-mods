@@ -1549,6 +1549,27 @@ test('el 👁️ despliega el título entero debajo de la fila y lo vuelve a cer
   await ui.unmount()
 })
 
+test('el 👁️ de uno bloqueado nombra debajo del título todo lo que lo bloquea (1.43.0)', async ($, on) => {
+  const md = [
+    '> 🤖 **Generado** por `mi-mesa` el 2026-12-19, para **X**.',
+    '',
+    '## pagos (1)',
+    '',
+    '```',
+    '🚧 📖 LAN-2771  ALTA Reintentar el cobro  ⛔LAN-2763,LAN-2780  *2026-12-19',
+    '```',
+  ].join('\n')
+  ficheros(on, ROOT, md)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
+  expect(await ui.find({ type: 'Text', text: /Lo bloquean/ })).toBeUndefined()
+  await ui.press({ key: 'leer-LAN-2771' })
+  const filas = (await ui.findAll({ type: 'Text' })).map(t => String(t.text)).filter(x => x.startsWith('    '))
+  expect(filas.map(x => x.trim()).join(' ')).toBe('Reintentar el cobro ⛔ Lo bloquean LAN-2763, LAN-2780')
+  await ui.unmount()
+})
+
 test('la herramienta siguiente marca el ticket con 👉 y el ▶️ de ese ticket la quita (1.22.0)', async ($, on) => {
   ficheros(on, ROOT, MD)
   sinGit(on)

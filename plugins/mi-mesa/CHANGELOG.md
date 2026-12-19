@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.43.0] — 2026-12-19
+
+- **El `🚧` sale también por los enlaces de Jira**: lo lleva el ticket con algún
+  «is blocked by» hacia otro sin terminar, aunque ese otro no esté en tu mesa. Al
+  cerrarse el último, se va al regenerar. La etiqueta `bloqueado…` sigue igual.
+- **La fila dice qué lo bloquea**: `⛔LAN-2763+1`, el primero y cuántos más, si
+  cabe. El `👁️` los nombra todos.
+- Uno en curso y bloqueado lleva `🚧`, no `▶`. El bloqueado por un enlace que está
+  sin empezar va apagado, como el resto de la cola.
+- *¿Qué toca ahora?* deja de proponer los bloqueados por enlaces. Sale al
+  regenerar la mesa con la `↻`, y solo con el generador del mod.
+
 ## [1.42.0] — 2026-12-14
 
 - **Un guepardo 🐆 en la carrera**: es de quien va primero. La liebre 🐇 pasa al

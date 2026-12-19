@@ -945,7 +945,8 @@ Qué escribe:
   salen con `+`. Las subtareas van debajo de su padre y en su hilo, y el
   padre que no es tuyo se pide aparte, por clave, para dar contexto (ver
   [Historias y sus subtareas](#historias-y-sus-subtareas)). Lo que no tiene etiqueta va a `sin hilo`, y las etiquetas que
-  empiezan por `bloqueado` o `blocked` marcan `🚧` en vez de hacer hilo.
+  empiezan por `bloqueado` o `blocked` marcan `🚧` en vez de hacer hilo. También
+  lo marcan los enlaces: ver [Los bloqueados](#los-bloqueados).
 - **El pulso y la carrera**, con el contrato de arriba y las mismas cuentas
   que el guion de backend. Contra la misma instancia, el mismo proyecto y el
   mismo Team, salen las mismas cifras.
@@ -1104,6 +1105,31 @@ fallan es `PR✗`. `PR✓` habla de los checks, no de que esté aprobado.
   acabar cada turno y con `/mi-mesa`. Sin red se queda lo último leído.
 
 La marca le quita cuatro columnas al resumen de su fila, no a las demás.
+
+## Los bloqueados
+
+Un ticket lleva `🚧` si tiene una etiqueta que empieza por `bloqueado` o
+`blocked`, o si un enlace de Jira dice que lo bloquea otro **sin terminar**
+(desde la 1.43.0). En ese caso la fila dice cuál, y cuántos más:
+
+```
+🚧 📖 LAN-2771 ALTA Reintentar el cobro fallido… ⛔LAN-2763+1 👁️ ▶️
+```
+
+- **El `👁️` los nombra todos**, debajo del título. En un panel estrecho la fila
+  solo lleva el `🚧`.
+- **Solo cuenta «is blocked by»**, leído desde el ticket: ni «blocks» ni «relates
+  to». Vale también en español, o con el tipo `Blocks` de fábrica en otro idioma.
+- **Terminado es la categoría de estado**, no el nombre, y la trae el propio
+  enlace: quien bloquea puede ser de otro repo y no estar en la mesa.
+- **Al cerrarse el último bloqueo**, la marca se va al regenerar la mesa.
+- **En curso y bloqueado gana el `🚧`** al `▶`: lo que hay que ver es que está
+  atascado. Si lleva una semana parado, lo sigue diciendo en ámbar.
+- **No se hereda**: si está bloqueada la historia, sus subtareas no llevan la marca.
+
+En el fichero es la primera columna de la cola, `⛔LAN-2763,LAN-2780`, entre el
+resumen y el `[hechas/total]`. La escribe el generador del mod; la mesa que no la
+trae se pinta como siempre.
 
 ## Los tickets estancados
 
@@ -1517,6 +1543,10 @@ intensidad, en qué estado está:
 | `→ sin asignar` | gris, en cursiva | gris más claro, en cursiva |
 | `→ Otra persona` | su color, pleno | su color, lavado |
 
+El bloqueado por un enlace que está sin empezar va como lo no empezado (desde la
+1.43.0), para no taparle el sitio a lo que sí se puede coger; el de la etiqueta,
+a plena intensidad, como siempre.
+
 El padre ajeno de contexto va como lo no empezado, en el color de su dueño. Los
 datos ya están en la mesa, en el `→ Nombre` que escribe el generador, así que
 vale para las mesas que ya tienes sin regenerarlas.
@@ -1542,7 +1572,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 279 tests
+claude plugin test .                # 284 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
