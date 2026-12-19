@@ -74,7 +74,8 @@ export const register: Register = on => {
     const f = fila(c, e.props.bodyColumns)
     const color = c.tipo === 'reiniciada' ? undefined : COLOR[c.ritmo]
     return (
-      <Box flexDirection="row" gap={1}>
+      // La línea de arriba la separa de las filas de otros mods.
+      <Box flexDirection="row" gap={1} marginTop={1}>
         <Text bold>{f.rotulo}</Text>
         {f.barra.length > 0 && (
           <Text>
