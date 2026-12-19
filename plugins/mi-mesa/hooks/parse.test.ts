@@ -552,6 +552,22 @@ test('la línea de un ticket con dueño largo nunca pasa del ancho', () => {
   expect(ancha).toContain('Mandar positionAgeMs')
 })
 
+test('la fila dice el primero que lo bloquea y cuántos más, y en un panel estrecho se lo calla (1.43.0)', () => {
+  const t = {
+    mark: '🚧',
+    tipo: '📖',
+    key: 'LAN-2771',
+    priority: 'ALTA',
+    summary: 'Reintentar el cobro fallido sin duplicar el cargo al cliente',
+    otherThreads: '',
+    bloqueos: ['LAN-2763', 'LAN-2780'],
+  }
+  expect(lineaDeTicket(t, 80)).toMatch(/ ⛔LAN-2763\+1$/u)
+  expect(lineaDeTicket({ ...t, bloqueos: ['LAN-2763'] }, 80)).toMatch(/ ⛔LAN-2763$/u)
+  expect(lineaDeTicket(t, 40)).not.toContain('⛔')
+  for (const width of [20, 30, 44, 60, 80, 120]) expect(anchoEnTerminal(lineaDeTicket({ ...t, owner: 'Marta Ruiz' }, width))).toBeLessThanOrEqual(width)
+})
+
 test('sin dueño ni emoji la línea sale como siempre', () => {
   const t = { mark: '▶', key: 'LAN-2669', priority: 'ALTA', summary: 'corto', otherThreads: '' }
   expect(lineaDeTicket(t, 80)).toEqual('▶ LAN-2669 ALTA corto')
@@ -991,6 +1007,10 @@ test('el tono de un ticket: lo tuyo sin color, lo sin asignar en gris y lo ajeno
   expect(tonoDeTicket({ mark: '▶', owner: 'Ana Pérez' })).toEqual({ color: ana.pleno })
   expect(tonoDeTicket({ mark: '·', owner: 'Ana Pérez' })).toEqual({ color: ana.tenue })
   expect(tonoDeTicket({ mark: '🚧', owner: 'Ana Pérez' })).toEqual({ color: ana.pleno })
+  // Bloqueado por un enlace y sin empezar, como lo no empezado (1.43.0); en curso, pleno.
+  expect(tonoDeTicket({ mark: '🚧', bloqueos: ['A-2'], creado: '2026-12-01' })).toEqual({ dim: true })
+  expect(tonoDeTicket({ mark: '🚧', bloqueos: ['A-2'] })).toEqual({})
+  expect(tonoDeTicket({ mark: '🚧', creado: '2026-12-01' })).toEqual({})
   // El padre de contexto va como lo no empezado, aunque esté en curso.
   expect(tonoDeTicket({ mark: '▶', owner: 'Ana Pérez', contexto: true })).toEqual({ color: ana.tenue })
 })

@@ -111,14 +111,17 @@ const MOVIDO = /\s{2,}~(\d{4}-\d{2}-\d{2})$/u
 /** Cuándo se creó, si está sin empezar: `*2026-09-30` (desde la 1.38.0). */
 const CREADO = /\s{2,}\*(\d{4}-\d{2}-\d{2})$/u
 
+/** Qué lo bloquea, por los enlaces de Jira: `⛔LAN-2763,LAN-2780` (desde la 1.43.0). */
+const BLOQUEOS = /\s{2,}⛔([A-Z][A-Z0-9_]*-\d+(?:,[A-Z][A-Z0-9_]*-\d+)*)$/u
+
 /** Cuántas de sus subtareas están hechas: `[2/4]` (desde la 1.15.0). */
 const PROGRESO = /\s{2,}\[(\d+)\/(\d+)\]$/u
 
 /**
  * Separa de la cola de la línea lo que no es el resumen, de derecha a
- * izquierda: `resumen [hechas/total] ↑PADRE ~movido|*creado +hilos → quién`.
+ * izquierda: `resumen ⛔BLOQUEOS [hechas/total] ↑PADRE ~movido|*creado +hilos → quién`.
  */
-function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso' | 'movido' | 'creado'> {
+function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'owner' | 'padre' | 'progreso' | 'movido' | 'creado' | 'bloqueos'> {
   let resto = cola
   // El formato de un solo espacio solo en la línea que no trae ninguna columna
   // con dos: si los hay, la línea es de las nuevas, y un `+` o un `→` tras un
@@ -139,6 +142,8 @@ function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'ow
   const p = PROGRESO.exec(resto)
   const progreso = p ? { hechas: Number(p[1]), total: Number(p[2]) } : undefined
   if (progreso) resto = resto.replace(PROGRESO, '')
+  const bloqueos = BLOQUEOS.exec(resto)?.[1]?.split(',')
+  if (bloqueos) resto = resto.replace(BLOQUEOS, '')
   // Cada campo solo si lo hay: la mesa de un repo sin esa columna no gana uno.
   return {
     summary: resto.trim(),
@@ -148,6 +153,7 @@ function partirCola(cola: string): Pick<Ticket, 'summary' | 'otherThreads' | 'ow
     ...(progreso && progreso.total > 0 ? { progreso } : {}),
     ...(movido === undefined ? {} : { movido }),
     ...(creado === undefined ? {} : { creado }),
+    ...(bloqueos === undefined ? {} : { bloqueos }),
   }
 }
 
@@ -836,11 +842,16 @@ export function esSinAsignar(owner: string | undefined): boolean {
  * - **Sin asignar**, en gris y cursiva.
  * - **De otra persona**, en su color: pleno lo empezado, lavado lo que no.
  *
+ * El bloqueado por un enlace y sin empezar —el que lleva `*creado`— va como lo
+ * no empezado (1.43.0): con media cola esperando a otra cosa, a plena intensidad
+ * taparía a lo que sí se puede coger.
+ *
  * Un padre ajeno de contexto no es trabajo de nadie aquí: va siempre como lo
  * no empezado, en el color de su dueño.
  */
-export function tonoDeTicket(t: Pick<Ticket, 'mark' | 'contexto' | 'owner'>): { color?: string; dim?: true; italic?: true } {
-  const enCurso = t.mark !== '·' && t.contexto !== true
+export function tonoDeTicket(t: Pick<Ticket, 'mark' | 'contexto' | 'owner' | 'bloqueos' | 'creado'>): { color?: string; dim?: true; italic?: true } {
+  const enEspera = t.bloqueos !== undefined && t.creado !== undefined
+  const enCurso = t.mark !== '·' && t.contexto !== true && !enEspera
   if (t.owner === undefined || t.owner.trim() === '') return enCurso ? {} : { dim: true }
   if (esSinAsignar(t.owner)) return { color: enCurso ? GRIS.pleno : GRIS.tenue, italic: true }
   const c = colorDe(t.owner)
@@ -864,6 +875,11 @@ export function claveDeRama(rama: string, claves: readonly string[]): string | u
     if (en >= 0 && (!mejor || en < mejor.en)) mejor = { clave, en }
   }
   return mejor?.clave
+}
+
+/** Lo que el 👁️ añade bajo el título de uno bloqueado por enlaces: todos, que en la fila no caben (1.43.0). */
+export function dichoBloqueo(bloqueos: readonly string[] | undefined): string {
+  return bloqueos?.length ? `⛔ Lo bloquea${bloqueos.length === 1 ? '' : 'n'} ${bloqueos.join(', ')}` : ''
 }
 
 /** Desde cuántos días sin moverse se avisa: una semana, para que no salte un puente. */
@@ -1592,6 +1608,9 @@ export function barraDeTitulo(izq: string, nombre: string, cola: string, width: 
   return texto + ' '.repeat(Math.max(0, width - anchoEnTerminal(texto)))
 }
 
+/** Lo menos que tiene que quedarle al resumen para decir al lado qué lo bloquea. */
+const RESUMEN_CON_BLOQUEO = 24
+
 /**
  * La línea de un ticket, que **nunca pasa de `width` columnas**.
  *
@@ -1619,8 +1638,15 @@ export function lineaDeTicket(t: Ticket, width: number): string {
   const progreso = t.progreso ? ` ${t.progreso.hechas}/${t.progreso.total}` : ''
   const padre = t.padre && !t.rama ? ` ↑${t.padre}` : ''
   const dueno = t.owner ? ` → ${recortar(t.owner, Math.max(8, Math.floor(width / 4)))}` : ''
-  const cola = `${progreso}${padre}${dueno}`
-  const hueco = Math.max(10, ancho - anchoEnTerminal(prefijo) - anchoEnTerminal(cola))
+  const fija = `${progreso}${padre}${dueno}`
+  const libre = ancho - anchoEnTerminal(prefijo) - anchoEnTerminal(fija)
+  // Qué lo bloquea (1.43.0): el primero y cuántos más, que todos no caben. En un
+  // panel estrecho se calla: el 🚧 ya dice que lo está, y el 👁️ los nombra.
+  const [primero, ...otros] = t.bloqueos ?? []
+  const bloqueo = primero === undefined ? '' : ` ⛔${primero}${otros.length ? `+${otros.length}` : ''}`
+  const conBloqueo = libre - anchoEnTerminal(bloqueo) >= RESUMEN_CON_BLOQUEO ? bloqueo : ''
+  const cola = `${conBloqueo}${fija}`
+  const hueco = Math.max(10, libre - anchoEnTerminal(conBloqueo))
   return recortar(`${prefijo}${recortar(t.summary, hueco)}${cola}`, ancho)
 }
 
