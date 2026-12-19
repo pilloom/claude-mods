@@ -8,6 +8,10 @@
     {
       "name": "mi-mesa",
       "source": "./plugins/mi-mesa"
+    },
+    {
+      "name": "mi-cuota",
+      "source": "./plugins/mi-cuota"
     }
   ]
 }
