@@ -126,6 +126,17 @@ test('la fila sale con la cifra de Claude Code y avanza con el reloj', async ($,
   await ui.unmount()
 })
 
+test('deja una línea en blanco encima, para no pegarse a otros mods', async ($, on) => {
+  mock.clock(on, { now: a(14, 12) })
+  mock.store(on, { registro: reg({ pct: 4 }) })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } as never }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BANDA, surface: 'terminal' } as never)
+  expect((await ui.find({ type: 'Box' }))?.props).toMatchObject({ marginTop: 1 })
+  await ui.unmount()
+})
+
 test('sin cuota semanal no pinta nada', async ($, on) => {
   mock.clock(on, { now: a(14, 12) })
   mock.store(on)

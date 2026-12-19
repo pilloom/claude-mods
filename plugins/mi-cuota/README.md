@@ -54,7 +54,7 @@ cada turno y cada minuto, y se comparte entre todas tus sesiones.
 
 ```bash
 claude plugin validate plugins/mi-cuota
-claude plugin test plugins/mi-cuota      # 13 tests
+claude plugin test plugins/mi-cuota      # 14 tests
 claude --plugin-dir plugins/mi-cuota     # probarlo sin instalarlo
 ```
 
