@@ -13,6 +13,14 @@
   etiqueta de área como `backend` **sí** hace hilo. Es el caso que más engaña, y
   el que lo motivó: en el repo de backend de Lanzadera el ajuste llevaba meses
   vacío sin que nadie lo notara.
+- **La frase dice de dónde salen**, que no es un solo sitio: el `.mi-mesa.json`
+  del repositorio, el `etiquetasNoHilo` de `/config` y la etiqueta que hace de
+  censo se unen antes de llegar a la mesa. Mandar al lector a un solo fichero le
+  manda a buscar donde puede no estar, y el que lee esa frase es justo el que
+  quiere volver a encender su etiqueta.
+- **Y lleva el contraejemplo**: «lo que no esté ahí se trata como hilo, también
+  un marcador como `deuda-tecnica`». Sin él, «la lista inversa no existe» se lee
+  como una pega teórica en vez de como lo que es.
 
 ## [1.43.0] — 2026-12-19
 

@@ -952,7 +952,9 @@ Qué escribe:
   mismo Team, salen las mismas cifras.
 - **Lo que NO está aquí**: tus épicas y los abiertos sin asignar, contados, y
   **qué etiquetas no hacen hilo** (desde la 1.44.0): las de bloqueo, siempre, y
-  las apagadas en el `.mi-mesa.json`, **nombradas una a una**. El repositorio que
+  las apagadas —vengan del `.mi-mesa.json`, de `/config` o de la etiqueta del
+  censo—, **nombradas una a una** y con el contraejemplo de un marcador que sí
+  hace hilo. El repositorio que
   no ha apagado ninguna lo lee dicho así, porque ahí una etiqueta de área como
   `backend` sí hace hilo y nada más lo delata.
 
@@ -1576,7 +1578,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 288 tests
+claude plugin test .                # 289 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

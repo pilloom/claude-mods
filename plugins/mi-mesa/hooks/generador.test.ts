@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { activos, agrupar, bloqueosDe, consultas, declaracionDeNoHilos, diaDeLaSemana, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
 import type { Cliente, ConfigJira, Issue } from './generador'
+import { combinarJira, opcionesDe } from './config'
 import { base64, clienteJira } from './jira'
 import { parseMesa } from './parse'
 
@@ -659,8 +660,23 @@ test('declara las etiquetas apagadas imprimiéndolas, no a mano', () => {
   // La regla del motor, que no depende de la configuración, también se dice.
   expect(linea).toContain('bloqueado')
   expect(linea).toContain('blocked')
-  // Y la decisión de diseño que no se deduce de la lista.
+  // Y la decisión de diseño que no se deduce de la lista, con el contraejemplo
+  // que la hace concreta: una etiqueta que PARECE marcador y sí hace hilo.
   expect(linea).toContain('La lista inversa no existe')
+  expect(linea).toContain('`deuda-tecnica`')
+  // La procedencia entera: `noHilos` no sale solo del `.mi-mesa.json`.
+  expect(linea).toContain('/config')
+  expect(linea).toContain('la etiqueta que hace de censo')
+})
+
+test('la lista no se atribuye a un solo fichero: puede venir de /config', () => {
+  // Un repositorio SIN `.mi-mesa.json` las recibe de `/config` igual, y
+  // `combinarJira` las une. Mandar al lector al fichero del repo le manda a
+  // buscar donde no está, que es el agujero que este ticket cierra.
+  const p = opcionesDe({ jiraUrl: 'https://a.atlassian.net', jiraEmail: 'e', jiraToken: 't', jiraProyecto: 'LAN', jiraTeam: '', etiquetasNoHilo: 'qa, soporte' })
+  const cfg = combinarJira(p, undefined)
+  expect([...(cfg?.noHilos ?? [])].sort()).toEqual(['qa', 'soporte'])
+  expect(declaracionDeNoHilos(cfg?.noHilos ?? [])).toContain('`qa`, `soporte`')
 })
 
 test('sin etiquetas apagadas lo dice en voz alta, en vez de callar', () => {
@@ -668,6 +684,8 @@ test('sin etiquetas apagadas lo dice en voz alta, en vez de callar', () => {
   const linea = declaracionDeNoHilos([])
   expect(linea).toContain('cualquier otra etiqueta hace hilo')
   expect(linea).toContain('`backend`')
+  // Vacía es vacía en los DOS sitios, no solo en el fichero del repositorio.
+  expect(linea).toContain('`/config`')
   // No puede prometer una lista que no hay.
   expect(linea).not.toContain('La lista inversa no existe')
 })
@@ -694,6 +712,7 @@ test('y la mesa generada la lleva de verdad, con las etiquetas de ESTE repo', as
   expect(md).toContain('## Lo que NO está aquí')
   expect(md).toContain('`backend`, `en-espera`')
   expect(md).toContain('La lista inversa no existe')
+  expect(md).toContain('`deuda-tecnica`')
   // Y lo apagado no aparece como hilo del ticket, que es lo que la frase explica.
   expect(parseMesa(md, 1).hilos.map(h => h.title)).toEqual(['sesiones (1)'])
 })

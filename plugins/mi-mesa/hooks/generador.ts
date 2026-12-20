@@ -282,10 +282,18 @@ export function recortarTexto(texto: string | undefined, maximo: number): string
 export function declaracionDeNoHilos(noHilos: readonly string[]): string {
   const apagadas = [...new Set(noHilos.map(e => e.toLowerCase()))].sort((a, b) => a.localeCompare(b, 'es'))
   const bloqueo = 'las de bloqueo (`bloqueado…`, `blocked…`)'
+  // 🔴 **La procedencia se dice entera, y no es solo el `.mi-mesa.json`.** Lo
+  // que llega aquí ya viene unido por `combinarJira` (las del repositorio más
+  // las de `/config`) y por `generar`, que añade la etiqueta del censo. Mandar
+  // al lector a un solo fichero le manda a buscar donde puede no estar — y el
+  // lector que viene a esta frase es justo el que quiere volver a encenderla.
+  const donde = 'la configuración de esta mesa —el `etiquetasNoHilo` del `.mi-mesa.json` del repositorio, el de `/config`, o la etiqueta que hace de censo—'
   if (apagadas.length === 0) {
-    return `- **Etiquetas que no hacen hilo**: solo ${bloqueo}. Este repositorio no ha apagado ninguna otra en su \`.mi-mesa.json\`, así que **cualquier otra etiqueta hace hilo**, también las que nombran un área (\`backend\`) o un estado.`
+    return `- **Etiquetas que no hacen hilo**: solo ${bloqueo}. Esta mesa no tiene ninguna otra apagada —ni en el \`.mi-mesa.json\` del repositorio ni en \`/config\`—, así que **cualquier otra etiqueta hace hilo**, también las que nombran un área (\`backend\`) o un estado (\`en-espera\`).`
   }
-  return `- **Etiquetas que no hacen hilo**: ${bloqueo}, siempre; y ${apagadas.length} apagada${apagadas.length === 1 ? '' : 's'} en el \`.mi-mesa.json\` de este repositorio: ${apagadas.map(e => `\`${e}\``).join(', ')}. Agrupar por ellas haría una sección que no corresponde a ningún trabajo. 🔑 **La lista inversa no existe**: lo que no esté ahí se trata como hilo.`
+  // El contraejemplo no es adorno: sin él, «la lista inversa no existe» se lee
+  // como una pega teórica. `deuda-tecnica` parece un marcador y hace hilo.
+  return `- **Etiquetas que no hacen hilo**: ${bloqueo}, siempre; y ${apagadas.length} apagada${apagadas.length === 1 ? '' : 's'} en ${donde}: ${apagadas.map(e => `\`${e}\``).join(', ')}. Agrupar por ellas haría una sección que no corresponde a ningún trabajo. 🔑 **La lista inversa no existe**: lo que no esté ahí se trata como hilo, también un marcador como \`deuda-tecnica\`.`
 }
 
 /** Las etiquetas que hacen hilo: ni las de bloqueo ni las que se dijo que no. */
