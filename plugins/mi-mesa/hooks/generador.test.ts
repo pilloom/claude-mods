@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activos, agrupar, bloqueosDe, consultas, diaDeLaSemana, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
+import { activos, agrupar, bloqueosDe, consultas, declaracionDeNoHilos, diaDeLaSemana, emojiDeTipo, familias, generar, inicioDeLaSemana, lineaDe, padreDe, problemaDeConfig, tramoDe } from './generador'
 import type { Cliente, ConfigJira, Issue } from './generador'
 import { base64, clienteJira } from './jira'
 import { parseMesa } from './parse'
@@ -649,4 +649,51 @@ test('para cerrar, solo los estados de hecho que no piden rellenar nada, y el ca
   expect(pedidas.every(p => p.method === 'GET')).toBe(true)
   await c.cerrar('A-1', '3')
   expect(pedidas.at(-1)).toMatchObject({ ruta: '/rest/api/3/issue/A-1/transitions', method: 'POST', body: '{"transition":{"id":"3"}}' })
+})
+
+
+test('declara las etiquetas apagadas imprimiéndolas, no a mano', () => {
+  const linea = declaracionDeNoHilos(['backend', 'auth', 'en-espera'])
+  // Ordenadas y todas presentes: el lector tiene que poder buscar la suya.
+  expect(linea).toContain('`auth`, `backend`, `en-espera`')
+  // La regla del motor, que no depende de la configuración, también se dice.
+  expect(linea).toContain('bloqueado')
+  expect(linea).toContain('blocked')
+  // Y la decisión de diseño que no se deduce de la lista.
+  expect(linea).toContain('La lista inversa no existe')
+})
+
+test('sin etiquetas apagadas lo dice en voz alta, en vez de callar', () => {
+  // Es el caso que más engaña: ahí `backend` SÍ hace hilo y nada lo delata.
+  const linea = declaracionDeNoHilos([])
+  expect(linea).toContain('cualquier otra etiqueta hace hilo')
+  expect(linea).toContain('`backend`')
+  // No puede prometer una lista que no hay.
+  expect(linea).not.toContain('La lista inversa no existe')
+})
+
+test('la declaración no repite una etiqueta ni distingue mayúsculas', () => {
+  // `cfg.etiqueta` se mezcla con `noHilos` antes de llegar aquí, así que la
+  // repetición es un caso real, no hipotético.
+  const linea = declaracionDeNoHilos(['Backend', 'backend', 'AUTH'])
+  expect(linea).toContain('`auth`, `backend`')
+  expect(linea).toContain('2 apagadas')
+})
+
+test('y la mesa generada la lleva de verdad, con las etiquetas de ESTE repo', async () => {
+  // 🔴 Los tres casos de arriba prueban la función suelta: si nadie la llamara,
+  // seguirían verdes con la mesa callada. Ése es exactamente el defecto que
+  // LAN-2786 cierra, así que aquí se mira el fichero que sale.
+  const cliente: Cliente = {
+    yo: async () => ({ accountId: 'yo', displayName: 'Yo' }),
+    campoTeam: async () => undefined,
+    buscar: async jql => (jql.includes('currentUser()') ? [i('ABC-1', ['sesiones', 'backend'])] : []),
+  }
+  const md = await generar(cliente, { ...CFG, noHilos: ['backend', 'en-espera'] }, new Date(2026, 10, 15, 12))
+
+  expect(md).toContain('## Lo que NO está aquí')
+  expect(md).toContain('`backend`, `en-espera`')
+  expect(md).toContain('La lista inversa no existe')
+  // Y lo apagado no aparece como hilo del ticket, que es lo que la frase explica.
+  expect(parseMesa(md, 1).hilos.map(h => h.title)).toEqual(['sesiones (1)'])
 })

@@ -813,7 +813,7 @@ credenciales que ya tenga:
 | `team` | el UUID del Team; `""` es el proyecto entero |
 | `semanaAbre` | el día que abre la semana del pulso, por su nombre (`"lunes"`); sin él, el martes (desde la 1.20.0) |
 | `etiqueta` | la etiqueta que hace de equipo: la mesa, los abiertos y el pulso se quedan con lo que la lleva, y no forma hilo (desde la 1.20.0) |
-| `etiquetasNoHilo` | se suman a las de `/config` |
+| `etiquetasNoHilo` | las que no agrupan: se suman a las de `/config`, y la mesa las nombra al pie (desde la 1.44.0) |
 | `credenciales` | el fichero con `JIRA_URL`, `JIRA_EMAIL` y `JIRA_TOKEN` (o `JIRA_API_TOKEN`), en tu carpeta personal: `~/…` |
 | `jira` | el sitio de Jira del repo, `https://<sitio>.atlassian.net`; manda sobre la URL de `/config` y la del fichero (desde la 1.16.0) |
 
@@ -950,7 +950,11 @@ Qué escribe:
 - **El pulso y la carrera**, con el contrato de arriba y las mismas cuentas
   que el guion de backend. Contra la misma instancia, el mismo proyecto y el
   mismo Team, salen las mismas cifras.
-- **Lo que NO está aquí**: tus épicas y los abiertos sin asignar, contados.
+- **Lo que NO está aquí**: tus épicas y los abiertos sin asignar, contados, y
+  **qué etiquetas no hacen hilo** (desde la 1.44.0): las de bloqueo, siempre, y
+  las apagadas en el `.mi-mesa.json`, **nombradas una a una**. El repositorio que
+  no ha apagado ninguna lo lee dicho así, porque ahí una etiqueta de área como
+  `backend` sí hace hilo y nada más lo delata.
 
 Lo que **no** hace, a propósito: la ventana de 14 días de actividad y los hilos
 «dormidos» del guion de backend. La mesa del mod lista todo lo abierto tuyo.
@@ -1572,7 +1576,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 284 tests
+claude plugin test .                # 288 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su
