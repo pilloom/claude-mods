@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.44.0] — 2026-12-19
+
+- **La mesa dice qué etiquetas NO hacen hilo**, al pie, en «Lo que NO está
+  aquí». Hasta ahora las apagaba sin decirlo: quien veía su etiqueta sin sección
+  no tenía forma de saber si era una regla o un fallo.
+- **La lista se imprime, no se escribe a mano.** Las apagadas son del
+  `.mi-mesa.json` de cada repositorio, así que una frase fija diría lo que ese
+  repositorio no aplica. Las de bloqueo (`bloqueado…`, `blocked…`) son del motor
+  y se dicen siempre.
+- 🔴 **Y el repositorio que no ha apagado ninguna lo lee en voz alta**: ahí una
+  etiqueta de área como `backend` **sí** hace hilo. Es el caso que más engaña, y
+  el que lo motivó: en el repo de backend de Lanzadera el ajuste llevaba meses
+  vacío sin que nadie lo notara.
+- **La frase dice de dónde salen**, que no es un solo sitio: el `.mi-mesa.json`
+  del repositorio, el `etiquetasNoHilo` de `/config` y la etiqueta que hace de
+  censo se unen antes de llegar a la mesa. Mandar al lector a un solo fichero le
+  manda a buscar donde puede no estar, y el que lee esa frase es justo el que
+  quiere volver a encender su etiqueta.
+- **Y lleva el contraejemplo**: «lo que no esté ahí se trata como hilo, también
+  un marcador como `deuda-tecnica`». Sin él, «la lista inversa no existe» se lee
+  como una pega teórica en vez de como lo que es.
+
 ## [1.43.0] — 2026-12-19
 
 - **El `🚧` sale también por los enlaces de Jira**: lo lleva el ticket con algún

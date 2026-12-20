@@ -258,6 +258,44 @@ export function recortarTexto(texto: string | undefined, maximo: number): string
   return `${espacio > maximo * 0.6 ? corte.slice(0, espacio) : corte}…`
 }
 
+/**
+ * La frase que declara, en la mesa, qué etiquetas NO hacen hilo (LAN-2786).
+ *
+ * 🔑 **Por qué se dice y no basta con aplicarlo.** Una regla que decide qué
+ * entra en la mesa —o qué significa lo que sale— y no se dice **en la mesa**
+ * deja al lector con un recuento que no cuadra y sin forma de saber por qué. Es
+ * el mismo modo de fallo que el de las épicas, que ya se declara justo encima.
+ *
+ * ⚠️ **La lista se IMPRIME, no se escribe a mano.** Las apagadas son
+ * configuración de cada repositorio (`etiquetasNoHilo` del `.mi-mesa.json`), así
+ * que una frase fija diría lo que ese repositorio no aplica — que es peor que
+ * no decir nada. Las de bloqueo sí son del motor y valen siempre.
+ *
+ * 🔴 **Y el caso sin configurar se dice en voz alta**, que es el que más
+ * engaña: ahí una etiqueta de área como `backend` **sí** hace hilo, y el lector
+ * no tiene cómo saberlo. Medido en el repo de backend de Lanzadera, donde el
+ * ajuste llevaba meses vacío sin que nadie lo notara.
+ *
+ * @param noHilos - Las etiquetas apagadas, ya con la del censo si la hay.
+ * @returns La línea de la lista, lista para el bloque «Lo que NO está aquí».
+ */
+export function declaracionDeNoHilos(noHilos: readonly string[]): string {
+  const apagadas = [...new Set(noHilos.map(e => e.toLowerCase()))].sort((a, b) => a.localeCompare(b, 'es'))
+  const bloqueo = 'las de bloqueo (`bloqueado…`, `blocked…`)'
+  // 🔴 **La procedencia se dice entera, y no es solo el `.mi-mesa.json`.** Lo
+  // que llega aquí ya viene unido por `combinarJira` (las del repositorio más
+  // las de `/config`) y por `generar`, que añade la etiqueta del censo. Mandar
+  // al lector a un solo fichero le manda a buscar donde puede no estar — y el
+  // lector que viene a esta frase es justo el que quiere volver a encenderla.
+  const donde = 'la configuración de esta mesa —el `etiquetasNoHilo` del `.mi-mesa.json` del repositorio, el de `/config`, o la etiqueta que hace de censo—'
+  if (apagadas.length === 0) {
+    return `- **Etiquetas que no hacen hilo**: solo ${bloqueo}. Esta mesa no tiene ninguna otra apagada —ni en el \`.mi-mesa.json\` del repositorio ni en \`/config\`—, así que **cualquier otra etiqueta hace hilo**, también las que nombran un área (\`backend\`) o un estado (\`en-espera\`).`
+  }
+  // El contraejemplo no es adorno: sin él, «la lista inversa no existe» se lee
+  // como una pega teórica. `deuda-tecnica` parece un marcador y hace hilo.
+  return `- **Etiquetas que no hacen hilo**: ${bloqueo}, siempre; y ${apagadas.length} apagada${apagadas.length === 1 ? '' : 's'} en ${donde}: ${apagadas.map(e => `\`${e}\``).join(', ')}. Agrupar por ellas haría una sección que no corresponde a ningún trabajo. 🔑 **La lista inversa no existe**: lo que no esté ahí se trata como hilo, también un marcador como \`deuda-tecnica\`.`
+}
+
 /** Las etiquetas que hacen hilo: ni las de bloqueo ni las que se dijo que no. */
 export function hilosDe(issue: Issue, noHilos: readonly string[]): string[] {
   return (issue.fields.labels ?? []).filter(l => {
@@ -947,6 +985,7 @@ export async function generar(cliente: Cliente, cfg: ConfigJira, hoy: Date): Pro
     '## Lo que NO está aquí',
     '',
     `- **${plural(epicas, 'épica')}** ${sup ? 'abierta' : 'tuya'}${epicas === 1 ? '' : 's'}: son contenedores, nadie coge una.`,
+    declaracionDeNoHilos(noHilos),
     // En supervisión los sin asignar están en la mesa: contarlos aquí diría que no.
     ...(sup
       ? []
