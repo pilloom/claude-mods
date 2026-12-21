@@ -1,11 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Cuota, Ritmo } from '../types'
+import type { Cuota, Modo, Ritmo } from '../types'
 import { anotar, calcular, fila, leerRegistro } from './cuota'
 import type { Lectura } from './cuota'
 
 const REGISTRO = 'registro'
+/** Lo elegido al pulsar el rótulo. Se guarda, así que vale para todas las sesiones. */
+const MODO = 'modo'
 const CADA_MS = 60_000
 
 const cuota = atom({ plugin: 'mi-cuota', key: 'cuota' } as const, null as Cuota | null)
@@ -40,13 +42,19 @@ async function mirar($: EngineInterface): Promise<void> {
   if (despues && JSON.stringify(despues) !== JSON.stringify(antes)) await $.store.set(REGISTRO, despues)
   if (nueva) vista = firma
 
-  const c = calcular(despues, ahora)
+  const modo: Modo = (await $.store.get(MODO)) === 'semana' ? 'semana' : 'hoy'
+  const c = calcular(despues, ahora, modo)
   await update($, cuota, () => c)
 }
 
 // Un fallo al leer no merece un aviso: se vuelve a mirar en un minuto.
 function mirarSinRomper($: EngineInterface): Promise<void> {
   return mirar($).catch(() => undefined)
+}
+
+async function cambiar($: EngineInterface, modo: Modo): Promise<void> {
+  await $.store.set(MODO, modo)
+  await mirarSinRomper($)
 }
 
 export const register: Register = on => {
@@ -70,13 +78,24 @@ export const register: Register = on => {
     const c = await read($, cuota)
     if (e.props.hasSurvey || c === null) return next(e)
 
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const f = fila(c, e.props.bodyColumns)
     const color = c.tipo === 'reiniciada' ? undefined : COLOR[c.ritmo]
     return (
       // La línea de arriba la separa de las filas de otros mods.
       <Box flexDirection="row" gap={1} marginTop={1}>
-        <Text bold>{f.rotulo}</Text>
+        {f.alterna ? (
+          <Button
+            key="alternar"
+            plain
+            label={c.tipo === 'hoy' ? 'Comparar la semana entera' : 'Comparar solo hoy'}
+            onPress={() => cambiar($, c.tipo === 'hoy' ? 'semana' : 'hoy')}
+          >
+            <Text bold>{f.rotulo}</Text>
+          </Button>
+        ) : (
+          <Text bold>{f.rotulo}</Text>
+        )}
         {f.barra.length > 0 && (
           <Text>
             {f.barra.map(t =>
