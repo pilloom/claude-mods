@@ -1,6 +1,7 @@
-import type { Cuota, Ritmo } from '../types'
+import type { Cuota, Modo, Ritmo } from '../types'
 
-const SEMANA_MS = 7 * 24 * 60 * 60 * 1000
+const DIA_MS = 24 * 60 * 60 * 1000
+const SEMANA_MS = 7 * DIA_MS
 /** Dos reinicios a menos de esto son el mismo: la hora puede bailar un poco entre respuestas. */
 const MISMA_SEMANA_MS = 12 * 60 * 60 * 1000
 /** Puntos de diferencia que todavía cuentan como ir parejo: la cifra se mueve de punto en punto. */
@@ -70,22 +71,43 @@ const ritmoDe = (llevas: number, toca: number): Ritmo =>
   llevas - toca > MARGEN ? 'arriba' : toca - llevas > MARGEN ? 'abajo' : 'parejo'
 
 /**
+ * En las últimas 24 horas, lo que queda y cuándo se pierde. El tope de hoy
+ * aparta algo para mañana desde las 00:00, y quien no trabaja de madrugada no
+ * llega a gastarlo: aquí se dice el total.
+ */
+export function avisoDe(r: Lectura, ahora: number): string | null {
+  if (r.reset - ahora > DIA_MS) return null
+  // Al minuto: la hora baila unos segundos, y 10:59:59 se leería como las 10:59.
+  const reset = Math.round(r.reset / 60_000) * 60_000
+  const d = new Date(reset)
+  const hora = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+  const cuando = `se reinicia ${diaDe(reset) === diaDe(ahora) ? 'hoy' : 'mañana'} ${hora}`
+  const quedan = Math.max(0, 100 - r.pct)
+  return quedan > 0 ? `te quedan ${cifra(quedan)} · ${cuando}` : cuando
+}
+
+/**
  * Cuánto llevas hoy contra cuánto tocaría a esta hora.
  *
  * El tope de hoy es lo que falta para que, al acabar el día, la semana vaya
  * pareja: 100/7 si ayer cerraste justo, más si te sobró y menos si te pasaste.
  * Ese tope se reparte igual entre las horas del día. El día en que se reinicia
  * la cuota queda partido, y a cada trozo le toca solo su parte.
+ *
+ * Con `modo` en `semana`, o si no se sabe con cuánto empezó el día, compara la
+ * semana entera.
  */
-export function calcular(r: Registro | undefined, ahora: number): Cuota | null {
+export function calcular(r: Registro | undefined, ahora: number, modo: Modo = 'hoy'): Cuota | null {
   if (!r) return null
   if (r.reset <= ahora) return { tipo: 'reiniciada' }
 
   const inicio = r.reset - SEMANA_MS
   const parejo = (t: number): number => (100 * (t - inicio)) / SEMANA_MS
-  if (r.base === null) {
+  const aviso = avisoDe(r, ahora)
+  if (r.base === null || modo === 'semana') {
     const toca = parejo(ahora)
-    return { tipo: 'semana', toca, semana: r.pct, ritmo: r.pct >= 100 ? 'agotado' : ritmoDe(r.pct, toca) }
+    const ritmo = r.pct >= 100 ? 'agotado' : ritmoDe(r.pct, toca)
+    return { tipo: 'semana', toca, semana: r.pct, ritmo, aviso, hayHoy: r.base !== null }
   }
 
   const desde = Math.max(medianoche(ahora), inicio)
@@ -94,7 +116,7 @@ export function calcular(r: Registro | undefined, ahora: number): Cuota | null {
   const toca = (tope * (ahora - desde)) / (hasta - desde)
   const llevas = r.pct - r.base
   const ritmo = llevas >= tope || r.pct >= 100 ? 'agotado' : ritmoDe(llevas, toca)
-  return { tipo: 'hoy', llevas, toca, tope, semana: r.pct, ritmo }
+  return { tipo: 'hoy', llevas, toca, tope, semana: r.pct, ritmo, aviso }
 }
 
 const DICHO: Record<Ritmo, string> = {
@@ -125,19 +147,25 @@ export function barra(llevas: number, toca: number, tope: number, ancho: number)
 }
 
 /** La fila: rótulo, barra y los textos que caben en `columnas`, de más a menos importante. */
-export function fila(c: Cuota, columnas: number): { rotulo: string; barra: Trozo[]; texto: string } {
+export function fila(
+  c: Cuota,
+  columnas: number,
+): { rotulo: string; alterna: boolean; barra: Trozo[]; texto: string } {
   if (c.tipo === 'reiniciada')
-    return { rotulo: 'CUOTA', barra: [], texto: 'semana nueva: la cifra sale con la próxima respuesta de Claude' }
+    return { rotulo: 'CUOTA', alterna: false, barra: [], texto: 'semana nueva: la cifra sale con la próxima respuesta de Claude' }
 
   const esHoy = c.tipo === 'hoy'
   const llevas = esHoy ? c.llevas : c.semana
   const tope = esHoy ? c.tope : 100
-  const rotulo = esHoy ? 'HOY' : 'SEMANA'
+  // La flecha dice que se puede pulsar; sin lo de hoy no hay a qué cambiar.
+  const alterna = esHoy || c.hayHoy
+  const rotulo = (esHoy ? 'HOY' : 'SEMANA') + (alterna ? ' ⇄' : '')
   const dicho = !esHoy && c.ritmo === 'agotado' ? '🛑 se acabó la semana' : DICHO[c.ritmo]
   const ancho = columnas >= 60 ? 20 : 10
   const partes = [
     `${cifra(llevas)} de ${cifra(tope)}`,
     dicho,
+    ...(c.aviso ? [c.aviso] : []),
     `a esta hora tocan ${cifra(c.toca)}`,
     ...(esHoy ? [`semana ${cifra(c.semana)}%`] : []),
   ]
@@ -150,5 +178,5 @@ export function fila(c: Cuota, columnas: number): { rotulo: string; barra: Trozo
     if (libre < 0) break
     caben.push(p)
   }
-  return { rotulo, barra: barra(llevas, c.toca, tope, ancho), texto: caben.join(' · ') }
+  return { rotulo, alterna, barra: barra(llevas, c.toca, tope, ancho), texto: caben.join(' · ') }
 }

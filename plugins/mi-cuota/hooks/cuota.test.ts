@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { anotar, barra, calcular, fila, leerRegistro } from './cuota'
+import { anotar, avisoDe, barra, calcular, fila, leerRegistro } from './cuota'
 import type { Registro } from './cuota'
 
 const DIA = 24 * 60 * 60 * 1000
@@ -96,6 +96,27 @@ test('en estrecho se queda con lo importante', () => {
   expect(fila(c, 50).texto).toBe('5.0 de 14.3 · 🔥 métele galleta')
 })
 
+test('en las últimas 24 horas avisa de lo que queda y de cuándo se reinicia', () => {
+  const reset = a(22, 11)
+  expect(avisoDe({ pct: 67, reset }, a(21, 10, 59))).toBeNull()
+  expect(avisoDe({ pct: 67, reset }, a(21, 15))).toBe('te quedan 33.0 · se reinicia mañana 11:00')
+  expect(avisoDe({ pct: 67, reset }, a(22, 9))).toBe('te quedan 33.0 · se reinicia hoy 11:00')
+  // La hora puede llegar unos milisegundos antes, y sin cuota no hay «te quedan 0».
+  expect(avisoDe({ pct: 100, reset: reset - 400 }, a(22, 9))).toBe('se reinicia hoy 11:00')
+  const c = hoy(reg({ reset, dia: '2026-12-21', base: 63, pct: 67 }), a(21, 15))
+  expect(fila(c, 160).texto).toBe(
+    '4.0 de 30.5 · 🔥 métele galleta · te quedan 33.0 · se reinicia mañana 11:00 · a esta hora tocan 19.0 · semana 67.0%',
+  )
+})
+
+test('en modo semana compara la semana entera, y solo se alterna si se sabe lo de hoy', () => {
+  const r = reg({ dia: '2026-12-15', base: 10, pct: 12 })
+  const c = calcular(r, a(15, 12), 'semana')!
+  expect(fila(c, 120)).toMatchObject({ rotulo: 'SEMANA ⇄', alterna: true })
+  expect(fila(c, 120).texto).toBe('12.0 de 100.0 · 🔥 métele galleta · a esta hora tocan 21.4')
+  expect(fila(calcular({ ...r, base: null }, a(15, 12))!, 120)).toMatchObject({ rotulo: 'SEMANA', alterna: false })
+})
+
 const BANDA = {
   plugin: 'mi-cuota',
   component: 'AbovePrompt',
@@ -123,6 +144,25 @@ test('la fila sale con la cifra de Claude Code y avanza con el reloj', async ($,
   await clock.advance(6 * 60 * 60 * 1000)
   const ui = await $.ui.mount({ ...BANDA, surface: 'terminal' } as never)
   expect(await ui.find({ type: 'Text', text: /a esta hora tocan 10\.7/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('pulsar el rótulo alterna entre hoy y la semana, y se guarda', async ($, on) => {
+  mock.clock(on, { now: a(14, 12) })
+  mock.store(on, { registro: reg({ pct: 4 }) })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } as never }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BANDA, surface: 'terminal' } as never)
+  expect(await ui.find({ type: 'Text', text: /^HOY ⇄$/ })).toBeDefined()
+  await ui.press({ key: 'alternar' })
+  expect(await ui.find({ type: 'Text', text: /^SEMANA ⇄$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /4\.0 de 100\.0/ })).toBeDefined()
+  // Al arrancar se recalcula desde lo guardado: si no se guardó, volvería a HOY.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await ui.find({ type: 'Text', text: /^SEMANA ⇄$/ })).toBeDefined()
+  await ui.press({ key: 'alternar' })
+  expect(await ui.find({ type: 'Text', text: /^HOY ⇄$/ })).toBeDefined()
   await ui.unmount()
 })
 
