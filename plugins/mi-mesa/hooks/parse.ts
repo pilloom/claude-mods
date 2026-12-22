@@ -206,6 +206,91 @@ export function filtrarHilos(hilos: readonly Hilo[], texto: string): Hilo[] {
 }
 
 /**
+ * El nombre de un hilo sin su cuenta: `pagos (3)` es `pagos`, y
+ * `pagos (1 de 4) — hoy`, de un guion copiado, también. La cuenta cambia en cada
+ * regeneración, y el hilo fijado se recuerda por esto.
+ */
+export function nombreDeHilo(title: string): string {
+  return title.replace(/\s+\(\d+(?: de \d+)?\).*$/u, '').trim()
+}
+
+/** Los otros hilos de un ticket, de su `+pagos,sesiones`. */
+function otrosHilosDe(t: Pick<Ticket, 'otherThreads'>): string[] {
+  return t.otherThreads.split(/[\s,]+/u).map(x => x.replace(/^\+/u, '')).filter(Boolean)
+}
+
+/** Los nombres de hilo que hay en la mesa: los que tienen sección y, detrás, los que solo salen como `+hilo`. */
+export function nombresDeHilos(hilos: readonly Hilo[]): string[] {
+  return [...new Set([...hilos.map(h => nombreDeHilo(h.title)), ...hilos.flatMap(h => h.tickets.flatMap(otrosHilosDe))])]
+}
+
+/**
+ * Qué hilos puede querer decir `texto` (1.45.0): el que se llama así, sin mirar
+ * tildes ni mayúsculas, o todos los que lo contienen. Con más de uno decide quien
+ * lo escribió, no el mod.
+ */
+export function buscarHilo(hilos: readonly Hilo[], texto: string): string[] {
+  const llana = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+  const busca = llana(texto)
+  if (!busca) return []
+  const nombres = nombresDeHilos(hilos)
+  const igual = nombres.filter(n => llana(n) === busca)
+  return igual.length > 0 ? igual : nombres.filter(n => llana(n).includes(busca))
+}
+
+/**
+ * Los hilos con el fijado arriba y los demás plegados, salvo los de
+ * `desplegados` (1.45.0). Sin fijado, o si ya no está en la mesa, los de siempre.
+ *
+ * Al fijado suben también los tickets que en el fichero están en otro hilo y
+ * llevan este como `+hilo`: el generador pone cada uno solo en su hilo más grande.
+ * Sube la familia entera, porque una subtarea sin su historia no dice de qué es.
+ */
+export function colocarHilos(hilos: readonly Hilo[], fijado: string, desplegados: readonly string[] = []): Hilo[] {
+  if (!fijado || !nombresDeHilos(hilos).includes(fijado)) return [...hilos]
+  const cuenta = (ts: readonly Ticket[]) => ts.filter(t => !t.contexto).length
+  let propio: Hilo | undefined
+  const traidos: Ticket[] = []
+  const demas: Hilo[] = []
+  for (const hilo of hilos) {
+    const nombre = nombreDeHilo(hilo.title)
+    if (nombre === fijado) {
+      propio = hilo
+      continue
+    }
+    const familias: Ticket[][] = []
+    for (const t of hilo.tickets) {
+      const ultima = familias.at(-1)
+      if (t.rama !== undefined && ultima) ultima.push(t)
+      else familias.push([t])
+    }
+    const quedan: Ticket[] = []
+    for (const f of familias) {
+      if (f.some(t => otrosHilosDe(t).includes(fijado))) traidos.push(...f.map(t => ({ ...t, de: nombre })))
+      else quedan.push(...f)
+    }
+    if (cuenta(quedan) === 0) continue
+    const title = quedan.length === hilo.tickets.length ? hilo.title : hilo.title.replace(/\(\d+\)/u, `(${cuenta(quedan)})`)
+    demas.push({ title, tickets: quedan, ...(desplegados.includes(nombre) ? {} : { plegado: true as const }) })
+  }
+  const tickets = [...(propio?.tickets ?? []), ...traidos]
+  const title = propio
+    ? traidos.length === 0
+      ? propio.title
+      : propio.title.replace(/\(\d+\)/u, `(${cuenta(tickets)})`)
+    : `${fijado} (${cuenta(tickets)})`
+  return [{ title, tickets, fijado: true }, ...demas]
+}
+
+/**
+ * Si entre un hilo y el de encima va una fila en blanco. Entre dos plegados no:
+ * son una lista de rótulos, y el hueco se comería las filas que ahorra plegarlos.
+ */
+export function llevaHueco(hilos: readonly Hilo[], i: number): boolean {
+  return i > 0 && !(hilos[i]?.plegado && hilos[i - 1]?.plegado)
+}
+
+/**
  * Qué claves puede querer decir una búsqueda que no encontró nada, para
  * ofrecer abrirlas en Jira: la clave entera si se escribió entera y, con el
  * número a secas, una por cada proyecto que haya en la mesa.

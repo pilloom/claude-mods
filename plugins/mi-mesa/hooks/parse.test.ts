@@ -32,7 +32,10 @@ import {
   parseHistory,
   conPegados,
   clavesPosibles,
+  buscarHilo,
+  colocarHilos,
   filtrarHilos,
+  nombreDeHilo,
   parseMesa,
   parseNotas,
   parsePulso,
@@ -1279,4 +1282,50 @@ test('el repaso: los tuyos viejos, del más viejo al más nuevo, y el que sigue 
   // A los noventa días vuelve, con la cuenta entera.
   expect(viejos(m, { [apunte]: '2026-09-13' })[0]).toMatchObject({ clave: 'LAN-2', dias: 345 })
   expect(conVigente({ viejo: '2026-01-01', otro: '2026-12-01' }, apunte, '2026-12-12')).toEqual({ otro: '2026-12-01', [apunte]: '2026-12-12' })
+})
+
+test('el nombre del hilo es el rótulo sin la cuenta, también el de un guion copiado (1.45.0)', () => {
+  expect(nombreDeHilo('pagos (3)')).toBe('pagos')
+  expect(nombreDeHilo('pagos (1 de 4) — hoy')).toBe('pagos')
+  expect(nombreDeHilo('sin hilo (2)')).toBe('sin hilo')
+  expect(nombreDeHilo('pagos')).toBe('pagos')
+})
+
+test('el hilo fijado sube con lo suyo que estaba en otros, la familia entera, y los demás se pliegan (1.45.0)', () => {
+  const hilos = [
+    {
+      title: 'sesiones (3)',
+      tickets: [
+        ticket('LAN-1'),
+        { ...ticket('LAN-2', 'LAN-1'), rama: '└' as const, otherThreads: '+firma,otro' },
+        ticket('LAN-3'),
+      ],
+    },
+    { title: 'pagos (1)', tickets: [ticket('LAN-4')] },
+    { title: 'firma (1)', tickets: [ticket('LAN-5')] },
+  ]
+  const antes = JSON.stringify(hilos)
+  const r = colocarHilos(hilos, 'firma', ['pagos'])
+  expect(r.map(h => [h.title, h.fijado === true, h.plegado === true])).toEqual([
+    ['firma (3)', true, false],
+    ['sesiones (1)', false, true],
+    ['pagos (1)', false, false],
+  ])
+  expect(r[0]?.tickets.map(t => [t.key, t.de])).toEqual([['LAN-5', undefined], ['LAN-1', 'sesiones'], ['LAN-2', 'sesiones']])
+  expect(JSON.stringify(hilos)).toBe(antes)
+  // El que solo existe como `+hilo` también se fija, y el que no está no cambia nada.
+  expect(colocarHilos(hilos, 'otro')[0]?.title).toBe('otro (2)')
+  expect(colocarHilos(hilos, 'nada')).toEqual(hilos)
+  expect(colocarHilos(hilos, '')).toEqual(hilos)
+})
+
+test('el hilo se busca sin tildes ni mayúsculas, y el nombre exacto gana al que lo contiene (1.45.0)', () => {
+  const hilos = [
+    { title: 'Conexión (1)', tickets: [{ ...ticket('LAN-1'), otherThreads: '+conexion-ws' }] },
+    { title: 'pagos (1)', tickets: [ticket('LAN-2')] },
+  ]
+  expect(buscarHilo(hilos, 'conexion')).toEqual(['Conexión'])
+  expect(buscarHilo(hilos, 'conex')).toEqual(['Conexión', 'conexion-ws'])
+  expect(buscarHilo(hilos, 'PAG')).toEqual(['pagos'])
+  expect(buscarHilo(hilos, 'x-y')).toEqual([])
 })

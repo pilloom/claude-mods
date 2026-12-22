@@ -1230,6 +1230,39 @@ un PR. En `main`, o en una rama sin clave, no se resalta nada. La mesa no se
 desplaza sola hasta la fila: si queda fuera de la vista, búscala con la rueda o
 con `🔍`.
 
+## Fijar un hilo
+
+Para atender un solo hilo sin que se pierda entre los demás (desde la 1.45.0),
+**pulsa su rótulo**. Sube al principio y los otros se quedan en una línea:
+
+```
+📌 firma-digital (4)                                  × soltar
+▶ 📖 LAN-2750 ALTA Login con firma digital 2/4             👁️ ▶️
+  └ ▶ LAN-2763 med  Validar la firma del certificado       👁️ ▶️
+· 🐞 LAN-2791 med  Firma caducada            de sesiones   👁️ ▶️
+
+▸ sesiones (7) 📌
+▸ pagos (3) · 1 PR falla 📌
+```
+
+- **Trae lo que está en otros hilos.** El generador pone cada ticket una sola vez,
+  en su hilo más grande, y lo demás lo apunta en el fichero como `+hilo`. Los que
+  llevan el fijado suben también, con su historia y sus subtareas. En un panel de
+  60 columnas o más, la fila dice de qué hilo vienen.
+- **Pulsar uno plegado lo abre** para mirarlo, sin cambiar el fijado. Su 📌 fija ese.
+- **`× soltar`** devuelve la mesa a su orden. También con el teclado:
+  `/mi-mesa hilo firma` fija el que se llame así o lo contenga, y
+  `/mi-mesa hilo` a secas lo suelta.
+- **`🎯 ¿Qué toca ahora?`** propone primero los suyos y después el resto. Si toca uno
+  de un hilo plegado, lo abre.
+- **El buscador** mira en toda la mesa, también en lo plegado.
+- **Se recuerda** como `"hilo"` en `.mi-mesa.local.json`: es tuyo y de ese repo, y
+  sobrevive a limpiar el contexto. Lo que abriste para mirar, no.
+- **Si se queda sin tickets**, se suelta solo y lo dice un aviso.
+
+Los demás se pliegan y no se difuminan porque el gris ya quiere decir «sin
+empezar», y difuminados seguirían ocupando sus filas.
+
 ## Buscar un ticket
 
 Debajo del título hay una casilla, `🔍 Buscar` (desde la 1.25.0), siempre a
@@ -1256,7 +1289,10 @@ por qué:
 ```
 
 Pulsarlo otra vez propone el siguiente, y al acabar la lista vuelve a empezar. El
-orden es fijo:
+orden es fijo.
+
+Con un [hilo fijado](#fijar-un-hilo), los de ese hilo van antes que los demás. Dentro
+de cada grupo:
 
 1. Los que tienen **el PR en rojo**, y luego los que tienen **cambios pedidos**.
 2. **Lo que está a medias**, del que lleva más tiempo parado al que menos.
@@ -1578,7 +1614,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 289 tests
+claude plugin test .                # 300 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { combinarJira, conSiguiente, conSupervision, leerConfigLocal, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian, urlDeJira } from './config'
+import { combinarJira, conHilo, conSiguiente, conSupervision, leerConfigLocal, leerConfigDeRepo, leerCredenciales, opcionesDe, rutaDeCredenciales, sitioAtlassian, urlDeJira } from './config'
 
 const VACIO = opcionesDe({})
 
@@ -197,4 +197,13 @@ test('el .mi-mesa.local.json guarda el ticket que sigue sin tocar lo demás (1.2
   expect(JSON.parse(conSiguiente(undefined, 'LAN-1'))).toEqual({ siguiente: 'LAN-1' })
   // Y la supervisión tampoco se lleva la marca.
   expect(JSON.parse(conSupervision('{"siguiente":"LAN-1"}', true))).toEqual({ siguiente: 'LAN-1', supervision: true })
+})
+
+test('el .mi-mesa.local.json guarda el hilo fijado sin tocar lo demás (1.45.0)', () => {
+  expect(leerConfigLocal('{"supervision":true,"siguiente":"LAN-1","hilo":"sin hilo"}')).toEqual({ supervision: true, siguiente: 'LAN-1', hilo: 'sin hilo' })
+  // Uno raro se ignora: no rompe la configuración de Jira.
+  expect(leerConfigLocal('{"hilo":"a\\nb"}')).toEqual({})
+  expect(leerConfigLocal('{"hilo":7}')).toEqual({})
+  expect(JSON.parse(conHilo('{"supervision":true}', 'pagos'))).toEqual({ supervision: true, hilo: 'pagos' })
+  expect(JSON.parse(conHilo('{"siguiente":"LAN-1","hilo":"pagos"}', undefined))).toEqual({ siguiente: 'LAN-1' })
 })
