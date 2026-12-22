@@ -2,13 +2,13 @@
 
 ## [1.45.0] — 2026-12-22
 
-- **Fijar un hilo**: cada uno lleva junto al nombre un clip gris, 📎. Púlsalo, o
+- **Fijar un hilo**: cada uno lleva junto al nombre un `fijar` en gris. Púlsalo, o
   `/mi-mesa hilo <nombre>`: pasa a 📌 rojo y el hilo sube al principio, con los demás
   plegados a una línea. Pulsar el rojo, o `/mi-mesa hilo` a secas, lo suelta.
 - **Trae los tickets que están en otro hilo**: el que tiene dos etiquetas sale solo
   en su hilo más grande, y desde el otro no se veía. Suben con su historia y sus
   subtareas, y la fila dice `de sesiones` si el panel tiene 60 columnas o más.
-- Pulsar un hilo plegado lo abre sin cambiar el fijado, y su 📎 fija ese. Plegado
+- Pulsar un hilo plegado lo abre sin cambiar el fijado, y su `fijar` fija ese. Plegado
   dice en rojo cuántos PR fallan.
 - *¿Qué toca ahora?* propone primero los del hilo fijado. El buscador sigue mirando
   en toda la mesa.

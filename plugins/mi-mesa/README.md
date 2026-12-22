@@ -1233,7 +1233,7 @@ con `🔍`.
 ## Fijar un hilo
 
 Para atender un solo hilo sin que se pierda entre los demás (desde la 1.45.0),
-**pulsa el clip** 📎 de junto al nombre, o el rótulo. Pasa a 📌 rojo, el hilo
+**pulsa `fijar`**, en gris junto al nombre, o el rótulo. Pasa a 📌 rojo, el hilo
 sube al principio y los otros se quedan en una línea:
 
 ```
@@ -1242,15 +1242,15 @@ firma-digital (4) 📌
   └ ▶ LAN-2763 med  Validar la firma del certificado       👁️ ▶️
 · 🐞 LAN-2791 med  Firma caducada            de sesiones   👁️ ▶️
 
-▸ sesiones (7) 📎
-▸ pagos (3) 📎 · 1 PR falla
+▸ sesiones (7) fijar
+▸ pagos (3) fijar · 1 PR falla
 ```
 
 - **Trae lo que está en otros hilos.** El generador pone cada ticket una sola vez,
   en su hilo más grande, y lo demás lo apunta en el fichero como `+hilo`. Los que
   llevan el fijado suben también, con su historia y sus subtareas. En un panel de
   60 columnas o más, la fila dice de qué hilo vienen.
-- **Pulsar uno plegado lo abre** para mirarlo, sin cambiar el fijado. Su 📎 fija ese.
+- **Pulsar uno plegado lo abre** para mirarlo, sin cambiar el fijado. Su `fijar` fija ese.
 - **Pulsar el 📌 rojo** lo suelta y devuelve la mesa a su orden. También con el teclado:
   `/mi-mesa hilo firma` fija el que se llame así o lo contenga, y
   `/mi-mesa hilo` a secas lo suelta.
@@ -1261,9 +1261,8 @@ firma-digital (4) 📌
   sobrevive a limpiar el contexto. Lo que abriste para mirar, no.
 - **Si se queda sin tickets**, se suelta solo y lo dice un aviso.
 
-Los demás llevan un clip y no el 📌 en gris: el terminal no apaga un emoji, y con
-el 📌 en todos parecía que todos estaban fijados. El 📎 ya es gris.
-
+Los demás llevan la palabra y no el 📌 en gris: el terminal no apaga un emoji, y con
+el 📌 en todos parecía que todos estaban fijados.
 Los demás se pliegan y no se difuminan porque el gris ya quiere decir «sin
 empezar», y difuminados seguirían ocupando sus filas.
 

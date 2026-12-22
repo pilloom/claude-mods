@@ -2552,8 +2552,8 @@ export const register: Register = (on, options) => {
         const fallan = hilo.plegado ? hilo.tickets.filter(t => conPr.get(t.key)?.estado === 'falla').length : 0
         const enRojo = fallan === 0 ? '' : ` · ${fallan} PR ${fallan === 1 ? 'falla' : 'fallan'}`
         const flecha = !conFijado || hilo.fijado ? '' : hilo.plegado ? '▸ ' : '▾ '
-        // Cuatro columnas: el pin, su espacio y la del borde.
-        const rotulo = recortar(`${flecha}${hilo.title}`, Math.max(1, width - 4 - enRojo.length))
+        // Lo que mide el pin o la palabra, su espacio y la columna del borde.
+        const rotulo = recortar(`${flecha}${hilo.title}`, Math.max(1, width - 2 - (hilo.fijado ? 2 : 5) - enRojo.length))
         filas.push(
           <Box key={`hilo-${i}`} flexDirection="row" flexShrink={0}>
             {hilo.fijado ? (
@@ -2577,8 +2577,8 @@ export const register: Register = (on, options) => {
             )}
             <Text> </Text>
             {/* El 📌 sale rojo siempre, que el terminal no apaga un emoji, y en
-                todos parecía que todos estaban fijados. El de los demás es el
-                clip, que ya es gris y mide lo mismo: al fijar no se mueve nada. */}
+                todos parecía que todos estaban fijados. Los demás llevan la
+                palabra, que es texto y sí va en gris. */}
             <Button
               key={`fijar-${deHilo}`}
               plain
@@ -2588,7 +2588,7 @@ export const register: Register = (on, options) => {
                 void fijarHilo($, hilo.fijado ? '' : deHilo).catch(() => {})
               }}
             >
-              <Text>{hilo.fijado ? '📌' : '📎'}</Text>
+              {hilo.fijado ? <Text>📌</Text> : <Text dimColor>fijar</Text>}
             </Button>
             {enRojo ? <Text color="error">{enRojo}</Text> : null}
           </Box>,
