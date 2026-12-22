@@ -2552,11 +2552,10 @@ export const register: Register = (on, options) => {
         const fallan = hilo.plegado ? hilo.tickets.filter(t => conPr.get(t.key)?.estado === 'falla').length : 0
         const enRojo = fallan === 0 ? '' : ` · ${fallan} PR ${fallan === 1 ? 'falla' : 'fallan'}`
         const flecha = !conFijado || hilo.fijado ? '' : hilo.plegado ? '▸ ' : '▾ '
-        // El pin va en las dos columnas del ▶️ de los tickets, en el borde.
-        const hasta = Math.max(1, width - 3 - enRojo.length)
-        const rotulo = recortar(`${flecha}${hilo.title}`, hasta - 1)
+        // Cuatro columnas: el pin, su espacio y la del borde.
+        const rotulo = recortar(`${flecha}${hilo.title}`, Math.max(1, width - 4 - enRojo.length))
         filas.push(
-          <Box key={`hilo-${i}`} flexDirection="row" width={width - 1} flexShrink={0}>
+          <Box key={`hilo-${i}`} flexDirection="row" flexShrink={0}>
             {hilo.fijado ? (
               <Text bold color="cyan">
                 {rotulo}
@@ -2576,11 +2575,10 @@ export const register: Register = (on, options) => {
                 <Text {...(hilo.plegado ? { dimColor: true } : { color: 'cyan' as const })}>{rotulo}</Text>
               </Button>
             )}
-            {enRojo ? <Text color="error">{enRojo}</Text> : null}
-            <Box key="hueco-pin" flexGrow={1} />
-            {/* Un emoji no se apaga: sale rojo siempre, y en todos parecía que
-                todos estaban fijados. El de los demás es un glifo de texto, que
-                sí va en gris; mide una columna, y la otra es el espacio. */}
+            <Text> </Text>
+            {/* El 📌 sale rojo siempre, que el terminal no apaga un emoji, y en
+                todos parecía que todos estaban fijados. El de los demás es el
+                clip, que ya es gris y mide lo mismo: al fijar no se mueve nada. */}
             <Button
               key={`fijar-${deHilo}`}
               plain
@@ -2590,8 +2588,9 @@ export const register: Register = (on, options) => {
                 void fijarHilo($, hilo.fijado ? '' : deHilo).catch(() => {})
               }}
             >
-              {hilo.fijado ? <Text>📌</Text> : <Text dimColor>{'⚲ '}</Text>}
+              <Text>{hilo.fijado ? '📌' : '📎'}</Text>
             </Button>
+            {enRojo ? <Text color="error">{enRojo}</Text> : null}
           </Box>,
         )
       }

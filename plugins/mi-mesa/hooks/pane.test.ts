@@ -3097,13 +3097,12 @@ test('el pin de un hilo lo fija arriba con los suyos de otros, pliega los demás
   const ui = await $.ui.mount(ancho(40))
   const hay = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
   expect(await hay(/LAN-30/)).toBe(true)
-  // Sin ninguno fijado, todos llevan el pin apagado y ninguno el rojo.
-  expect(await ui.findAll({ type: 'Text', text: '⚲ ' })).toHaveLength(3)
-  expect((await ui.find({ type: 'Text', text: '⚲ ' }))?.props).toMatchObject({ dimColor: true })
+  // Sin ninguno fijado, todos llevan el clip gris y ninguno el pin rojo.
+  expect(await ui.findAll({ type: 'Text', text: '📎' })).toHaveLength(3)
   expect(await hay(/📌/u)).toBe(false)
   await ui.press({ key: 'fijar-firma' })
   expect(await ui.findAll({ type: 'Text', text: '📌' })).toHaveLength(1)
-  expect(await ui.findAll({ type: 'Text', text: '⚲ ' })).toHaveLength(2)
+  expect(await ui.findAll({ type: 'Text', text: '📎' })).toHaveLength(2)
   expect(await hay(/^firma \(2\)$/u)).toBe(true)
   expect(await hay(/LAN-10/)).toBe(true)
   expect(await hay(/LAN-21/)).toBe(true)
