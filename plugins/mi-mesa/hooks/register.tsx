@@ -408,11 +408,6 @@ function filasDeMesa(m: Mesa): number {
   return m.hilos.reduce((n, h, i) => n + 1 + (h.plegado ? 0 : h.tickets.length) + (llevaHueco(m.hilos, i) ? 1 : 0), 0)
 }
 
-/** `s` con espacios hasta `cols` columnas, contando los emojis como el terminal. */
-function rellenar(s: string, cols: number): string {
-  return s + ' '.repeat(Math.max(0, cols - anchoEnTerminal(s)))
-}
-
 /**
  * En qué fila de la mesa aplanada está un ticket tuyo, con la misma cuenta
  * que `filasDeMesa`; `undefined` si no está o es un padre de contexto.
@@ -2551,72 +2546,51 @@ export const register: Register = (on, options) => {
             {recortar(hilo.title, width - 1)}
           </Text>,
         )
-      } else if (hilo.fijado) {
-        filas.push(
-          <Box key={`hilo-${i}`} flexDirection="row" flexShrink={0}>
-            <Text bold color="cyan">
-              {rellenar(recortar(`📌 ${hilo.title}`, width - 10), width - 9)}
-            </Text>
-            <Button
-              key="soltar-hilo"
-              plain
-              dimColor
-              label="× soltar"
-              hover={{ color: 'red', bold: true }}
-              onPress={() => {
-                void fijarHilo($, '').catch(() => {})
-              }}
-            />
-          </Box>,
-        )
-      } else if (conFijado) {
+      } else {
         // El PR en rojo se dice aunque esté plegado: es lo que no puede esperar a
         // que sueltes el hilo.
         const fallan = hilo.plegado ? hilo.tickets.filter(t => conPr.get(t.key)?.estado === 'falla').length : 0
         const enRojo = fallan === 0 ? '' : ` · ${fallan} PR ${fallan === 1 ? 'falla' : 'fallan'}`
+        const flecha = !conFijado || hilo.fijado ? '' : hilo.plegado ? '▸ ' : '▾ '
+        // El pin va en las dos columnas del ▶️ de los tickets, en el borde.
+        const hasta = Math.max(1, width - 3 - enRojo.length)
+        const rotulo = recortar(`${flecha}${hilo.title}`, hasta - 1)
         filas.push(
-          <Box key={`hilo-${i}`} flexDirection="row" flexShrink={0}>
-            <Button
-              key={`plegar-${deHilo}`}
-              plain
-              label={`${hilo.plegado ? 'Mostrar' : 'Ocultar'} el hilo ${deHilo}`}
-              hover={{ scope: `plegar-${deHilo}`, underline: true }}
-              onPress={() => {
-                void update($, desplegados, prev => (prev.includes(deHilo) ? prev.filter(x => x !== deHilo) : [...prev, deHilo])).catch(() => {})
-              }}
-            >
-              <Text {...(hilo.plegado ? { dimColor: true } : { color: 'cyan' as const })}>
-                {recortar(`${hilo.plegado ? '▸' : '▾'} ${hilo.title}`, Math.max(1, width - 4 - enRojo.length))}
+          <Box key={`hilo-${i}`} flexDirection="row" width={width - 1} flexShrink={0}>
+            {hilo.fijado ? (
+              <Text bold color="cyan">
+                {rotulo}
               </Text>
-            </Button>
+            ) : (
+              <Button
+                key={`rotulo-${deHilo}`}
+                plain
+                label={conFijado ? `${hilo.plegado ? 'Mostrar' : 'Ocultar'} el hilo ${deHilo}` : `Fijar arriba el hilo ${deHilo}`}
+                hover={{ scope: `rotulo-${deHilo}`, underline: true }}
+                onPress={() => {
+                  // Con otro fijado, el rótulo abre y cierra; fijar es del pin.
+                  if (!conFijado) void fijarHilo($, deHilo).catch(() => {})
+                  else void update($, desplegados, prev => (prev.includes(deHilo) ? prev.filter(x => x !== deHilo) : [...prev, deHilo])).catch(() => {})
+                }}
+              >
+                <Text {...(hilo.plegado ? { dimColor: true } : { color: 'cyan' as const })}>{rotulo}</Text>
+              </Button>
+            )}
             {enRojo ? <Text color="error">{enRojo}</Text> : null}
-            <Text> </Text>
+            <Box key="hueco-pin" flexGrow={1} />
+            {/* Un emoji no se apaga: sale rojo siempre, y en todos parecía que
+                todos estaban fijados. El de los demás es un glifo de texto, que
+                sí va en gris; mide una columna, y la otra es el espacio. */}
             <Button
               key={`fijar-${deHilo}`}
               plain
-              label={`Fijar arriba el hilo ${deHilo}`}
-              hover={{ bold: true }}
+              label={hilo.fijado ? `Soltar el hilo ${deHilo}` : `Fijar arriba el hilo ${deHilo}`}
+              hover={{ scope: `fijar-${deHilo}`, color: 'red', bold: true }}
               onPress={() => {
-                void fijarHilo($, deHilo).catch(() => {})
+                void fijarHilo($, hilo.fijado ? '' : deHilo).catch(() => {})
               }}
             >
-              <Text>📌</Text>
-            </Button>
-          </Box>,
-        )
-      } else {
-        filas.push(
-          <Box key={`hilo-${i}`} flexDirection="row" flexShrink={0}>
-            <Button
-              key={`fijar-${deHilo}`}
-              plain
-              label={`Fijar arriba el hilo ${deHilo}`}
-              hover={{ scope: `fijar-${deHilo}`, underline: true }}
-              onPress={() => {
-                void fijarHilo($, deHilo).catch(() => {})
-              }}
-            >
-              <Text color="cyan">{recortar(hilo.title, width - 1)}</Text>
+              {hilo.fijado ? <Text>📌</Text> : <Text dimColor>{'⚲ '}</Text>}
             </Button>
           </Box>,
         )

@@ -3089,7 +3089,7 @@ const CON_HILOS = [
 const LOCAL = `${ROOT}/.mi-mesa.local.json`
 const ancho = (bodyRows: number, bodyColumns = 80) => ({ ...montado(bodyRows), props: { bodyColumns, scroll: { offset: 0, bodyRows } } as never })
 
-test('pulsar un hilo lo fija arriba con los suyos de otros, pliega los demás y se suelta (1.45.0)', async ($, on) => {
+test('el pin de un hilo lo fija arriba con los suyos de otros, pliega los demás y se suelta (1.45.0)', async ($, on) => {
   const disco = ficheros(on, ROOT, CON_HILOS)
   sinGit(on)
   abre(on)
@@ -3097,8 +3097,14 @@ test('pulsar un hilo lo fija arriba con los suyos de otros, pliega los demás y 
   const ui = await $.ui.mount(ancho(40))
   const hay = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
   expect(await hay(/LAN-30/)).toBe(true)
+  // Sin ninguno fijado, todos llevan el pin apagado y ninguno el rojo.
+  expect(await ui.findAll({ type: 'Text', text: '⚲ ' })).toHaveLength(3)
+  expect((await ui.find({ type: 'Text', text: '⚲ ' }))?.props).toMatchObject({ dimColor: true })
+  expect(await hay(/📌/u)).toBe(false)
   await ui.press({ key: 'fijar-firma' })
-  expect(await hay(/^📌 firma \(2\) +$/u)).toBe(true)
+  expect(await ui.findAll({ type: 'Text', text: '📌' })).toHaveLength(1)
+  expect(await ui.findAll({ type: 'Text', text: '⚲ ' })).toHaveLength(2)
+  expect(await hay(/^firma \(2\)$/u)).toBe(true)
   expect(await hay(/LAN-10/)).toBe(true)
   expect(await hay(/LAN-21/)).toBe(true)
   expect(await hay(/^ de sesiones$/)).toBe(true)
@@ -3107,18 +3113,22 @@ test('pulsar un hilo lo fija arriba con los suyos de otros, pliega los demás y 
   expect(await hay(/LAN-20|LAN-30/)).toBe(false)
   expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({ hilo: 'firma' })
   // Mirar otro no cambia el fijado.
-  await ui.press({ key: 'plegar-pagos' })
+  await ui.press({ key: 'rotulo-pagos' })
   expect(await hay(/^▾ pagos \(1\)$/)).toBe(true)
   expect(await hay(/LAN-30/)).toBe(true)
-  await ui.press({ key: 'plegar-pagos' })
+  await ui.press({ key: 'rotulo-pagos' })
   expect(await hay(/LAN-30/)).toBe(false)
   // Su 📌 sí.
   await ui.press({ key: 'fijar-pagos' })
-  expect(await hay(/^📌 pagos \(1\) +$/u)).toBe(true)
-  await ui.press({ key: 'soltar-hilo' })
+  expect(await hay(/^pagos \(1\)$/u)).toBe(true)
+  // El pin rojo es el mismo botón: pulsarlo suelta.
+  await ui.press({ key: 'fijar-pagos' })
   expect(await hay(/📌|▸ sesiones/u)).toBe(false)
   expect(await hay(/LAN-20/)).toBe(true)
   expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({})
+  // Sin ninguno fijado, el rótulo entero también fija.
+  await ui.press({ key: 'rotulo-firma' })
+  expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({ hilo: 'firma' })
   await ui.unmount()
 })
 
@@ -3134,7 +3144,7 @@ test('el hilo fijado vuelve del disco, y si se queda sin tickets se suelta y se 
   })
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount(ancho(40))
-  expect(await ui.find({ type: 'Text', text: /^📌 pagos/u })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '📌' })).toBeDefined()
   expect(avisos).toEqual([])
   pon(disco, MESA_FILE, CON_HILOS.replace('·  ✅ LAN-30    med  Reintentar el cobro', ''))
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
