@@ -1,14 +1,17 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, RenderSurface } from 'claude-code'
 
-import type { Mesa, Notas, Pr, Prompt, PrsAbiertos, Regen, Ticket } from '../types'
+import type { Hilo, Mesa, Notas, Pr, Prompt, PrsAbiertos, Regen, Ticket } from '../types'
 import {
   anadirNota,
+  anchoEnTerminal,
   barraDeTitulo,
+  buscarHilo,
   carreraDe,
   claveDeRama,
   clavesPosibles,
   claveVigente,
+  colocarHilos,
   comandoDe,
   conPegados,
   conVigente,
@@ -28,8 +31,11 @@ import {
   leerChecks,
   leerPr,
   leerPrs,
+  llevaHueco,
   MARCA_PR,
+  nombreDeHilo,
   nombreDeSesion,
+  nombresDeHilos,
   ordenesParaAbrir,
   parseHistory,
   parseMesa,
@@ -55,6 +61,7 @@ import {
   combinarJira,
   CONFIG_LOCAL,
   CONFIG_REPO,
+  conHilo,
   conSiguiente,
   conSupervision,
   leerConfigDeRepo,
@@ -166,6 +173,18 @@ const sugerido = atom({ plugin: 'mi-mesa', key: 'sugerido' } as const, '')
  * tras limpiar el contexto, se vuelve a leer del disco.
  */
 const sugeridoLeido = atom({ plugin: 'mi-mesa', key: 'sugeridoLeido' } as const, false)
+/**
+ * El hilo fijado arriba, por su nombre, o vacío (1.45.0). Se guarda también en
+ * `.mi-mesa.local.json`, como el 👉: es tuyo y de este repo.
+ */
+const fijado = atom({ plugin: 'mi-mesa', key: 'fijado' } as const, '')
+/**
+ * De qué repo se leyó ya el fijado, o vacío. La carpeta y no un sí o no: si la
+ * sesión cambia de repo, el fijado de uno no vale en el otro.
+ */
+const fijadoLeido = atom({ plugin: 'mi-mesa', key: 'fijadoLeido' } as const, '')
+/** Los hilos que abriste para mirarlos teniendo otro fijado. No se guarda: es un vistazo. */
+const desplegados = atom({ plugin: 'mi-mesa', key: 'desplegados' } as const, [] as string[])
 /**
  * Los que el botón «¿Qué toca ahora?» ya propuso (1.39.0), para que pulsarlo
  * otra vez dé otro. Se guardan todos y no solo el último: si entretanto un PR se
@@ -369,16 +388,24 @@ async function leerVersion($: EngineInterface): Promise<void> {
 }
 
 /**
- * Cuántas filas ocupa la mesa aplanada: el rótulo de cada hilo, sus tickets y
- * una fila en blanco entre hilos.
+ * Los hilos como se dibujan: con una búsqueda, lo que casa de toda la mesa; sin
+ * ella, el fijado arriba y los demás plegados (1.45.0). Lo usan el dibujado y el
+ * `ui.scroll`, que tienen que contar las mismas filas.
+ */
+function hilosALaVista(hilos: readonly Hilo[], busca: string, fijo: string, abiertos: readonly string[]): Hilo[] {
+  return busca ? filtrarHilos(hilos, busca) : colocarHilos(hilos, fijo, abiertos)
+}
+
+/**
+ * Cuántas filas ocupa la mesa aplanada: el rótulo de cada hilo, sus tickets —si
+ * no está plegado— y las filas en blanco entre hilos.
  *
  * La cuenta la necesitan los dos lados de la ventana —el que dibuja y el
  * `ui.scroll` que la mueve— y tiene que ser la misma en los dos, que es por lo
  * que vive aquí y no dentro del dibujado.
  */
 function filasDeMesa(m: Mesa): number {
-  const tickets = m.hilos.reduce((n, h) => n + h.tickets.length, 0)
-  return m.hilos.length + tickets + Math.max(0, m.hilos.length - 1)
+  return m.hilos.reduce((n, h, i) => n + 1 + (h.plegado ? 0 : h.tickets.length) + (llevaHueco(m.hilos, i) ? 1 : 0), 0)
 }
 
 /**
@@ -388,8 +415,9 @@ function filasDeMesa(m: Mesa): number {
 function filaDeTicket(m: Mesa, clave: string): number | undefined {
   let fila = 0
   for (const [i, hilo] of m.hilos.entries()) {
-    if (i > 0) fila++
+    if (llevaHueco(m.hilos, i)) fila++
     fila++
+    if (hilo.plegado) continue
     for (const t of hilo.tickets) {
       if (t.key === clave && !t.contexto) return fila
       fila++
@@ -410,10 +438,14 @@ async function marcarSiguiente($: EngineInterface, pedida: string): Promise<stri
   if (!clave) return 'Falta la clave del ticket; no se marcó nada.'
   await refresh($)
   const m = await read($, mesa)
-  const fila = filaDeTicket(m, clave)
-  if (fila === undefined) return `${clave} no está en la mesa de este repo; no se marcó nada.`
+  if (filaDeTicket(m, clave) === undefined) return `${clave} no está en la mesa de este repo; no se marcó nada.`
   await update($, sugerido, () => clave)
   await guardarSiguiente($, clave)
+  // Si su hilo está plegado se abre: una marca que no se ve no sirve (1.45.0).
+  const fijo = await read($, fijado)
+  const suyo = colocarHilos(m.hilos, fijo).find(h => h.plegado && h.tickets.some(t => t.key === clave))
+  if (suyo) await update($, desplegados, prev => [...new Set([...prev, nombreDeHilo(suyo.title)])])
+  const fila = filaDeTicket({ ...m, hilos: colocarHilos(m.hilos, fijo, await read($, desplegados)) }, clave) ?? 0
   // Una fila por encima, para que se vea el contexto; el dibujado recorta.
   await update($, vista, () => Math.max(0, fila - 1))
   return `${clave} quedó marcado en el panel como el siguiente.`
@@ -421,7 +453,8 @@ async function marcarSiguiente($: EngineInterface, pedida: string): Promise<stri
 
 /**
  * Lo que hace «¿Qué toca ahora?» (1.39.0): marca con el 👉 el primero de
- * `queToca` que no haya propuesto ya, y al acabar la lista vuelve a empezar.
+ * `queToca` que no haya propuesto ya, y al acabar la lista vuelve a empezar. Con
+ * un hilo fijado, primero los suyos (1.45.0).
  *
  * El porqué no se guarda: el dibujado lo saca de la misma lista, y así no dice
  * «su PR falla» cuando ya pasa.
@@ -430,7 +463,9 @@ async function proponer($: EngineInterface): Promise<void> {
   await refresh($)
   const m = await read($, mesa)
   const claves = m.hilos.flatMap(h => h.tickets.map(t => t.key))
-  const lista = queToca(m, prPorTicket((await read($, prs)).prs, claves))
+  const suyos = new Set(colocarHilos(m.hilos, await read($, fijado)).filter(h => h.fijado).flatMap(h => h.tickets.map(t => t.key)))
+  const todos = queToca(m, prPorTicket((await read($, prs)).prs, claves))
+  const lista = [...todos.filter(c => suyos.has(c.clave)), ...todos.filter(c => !suyos.has(c.clave))]
   const marcado = await read($, sugerido)
   const vistos = await read($, propuestos)
   const otros = lista.filter(c => c.clave !== marcado)
@@ -492,6 +527,78 @@ async function recuperarSiguiente($: EngineInterface): Promise<void> {
   if (!guardada) return
   if (filaDeTicket(m, guardada) === undefined) await guardarSiguiente($, undefined)
   else await update($, sugerido, prev => prev || guardada)
+}
+
+/**
+ * Fija un hilo arriba, o lo suelta con el nombre vacío (1.45.0). Se empieza de
+ * nuevo por arriba, con los demás plegados y «¿Qué toca ahora?» sin memoria: si
+ * no, no volvería a proponer los del hilo que acabas de elegir.
+ */
+async function fijarHilo($: EngineInterface, nombre: string): Promise<void> {
+  await update($, fijado, () => nombre)
+  await update($, desplegados, () => [])
+  await update($, propuestos, () => [])
+  await update($, vista, () => 0)
+  try {
+    const { root } = await repoOf($)
+    const fichero = `${root}/${CONFIG_LOCAL}`
+    const existe = await $.fs.exists(fichero)
+    if (existe && !(await dentro($, root, fichero))) return
+    // Soltar lo que no se guardó no crea el fichero.
+    if (!existe && !nombre) return
+    await $.fs.write(fichero, conHilo(existe ? await $.fs.read(fichero) : undefined, nombre || undefined))
+    await ignorar($, root, CONFIG_LOCAL, 'Lo tuyo de «Mi mesa» en este repo: no es del equipo.')
+  } catch {
+    // Sin disco sigue fijado en esta sesión, y nada más.
+  }
+}
+
+/**
+ * Trae del disco el hilo fijado, una vez por repo y vida del atom, y suelta el
+ * que ya no está en la mesa. Eso se avisa: si no, la mesa cambiaría de forma sola
+ * y parecería un fallo.
+ */
+async function recuperarHilo($: EngineInterface): Promise<void> {
+  const m = await read($, mesa)
+  // Una mesa que no se pudo leer no dice que el hilo se acabara.
+  if (m.error || m.hilos.length === 0) return
+  const { root } = await repoOf($)
+  if ((await read($, fijadoLeido)) !== root) {
+    let guardado = ''
+    try {
+      const fichero = `${root}/${CONFIG_LOCAL}`
+      if ((await $.fs.exists(fichero)) && (await dentro($, root, fichero))) guardado = leerConfigLocal(await $.fs.read(fichero)).hilo ?? ''
+    } catch {
+      // Uno que no se lee es como no tener ninguno fijado.
+    }
+    await update($, fijadoLeido, () => root)
+    await update($, fijado, () => guardado)
+  }
+  const fijo = await read($, fijado)
+  if (!fijo || nombresDeHilos(m.hilos).includes(fijo)) return
+  await fijarHilo($, '')
+  $.ui.toast(`«${fijo}» ya no tiene tickets en tu mesa: se soltó`)
+}
+
+/** `/mi-mesa hilo [nombre]`: fija ese hilo o, sin nombre, suelta el que haya (1.45.0). */
+async function hiloPorOrden($: EngineInterface, texto: string): Promise<string> {
+  const { hilos } = await read($, mesa)
+  const fijo = await read($, fijado)
+  if (!texto) {
+    if (fijo) {
+      await fijarHilo($, '')
+      return `«${fijo}» suelto: la mesa vuelve a su orden.`
+    }
+    return hilos.length === 0
+      ? 'No hay hilos en la mesa de este repo.'
+      : `Di cuál: /mi-mesa hilo <nombre>. Hay ${hilos.map(h => nombreDeHilo(h.title)).join(', ')}.`
+  }
+  const casan = buscarHilo(hilos, texto)
+  const [uno] = casan
+  if (uno === undefined) return `Ningún hilo de la mesa se llama «${texto}»; no se fijó nada.`
+  if (casan.length > 1) return `«${texto}» casa con varios: ${casan.join(', ')}. No se fijó ninguno.`
+  await fijarHilo($, uno)
+  return `«${uno}» fijado arriba, solo para ti en este repo. /mi-mesa hilo lo suelta.`
 }
 
 /**
@@ -721,10 +828,11 @@ async function repoOf($: EngineInterface): Promise<{ root: string; repo: string;
   return { root, repo: root.split('/').filter(Boolean).pop() ?? root, file: `${root}/${MESA_FILE}` }
 }
 
-// Relee la mesa y, ya leída, trae la marca del siguiente que hubiera guardada.
+// Relee la mesa y, ya leída, trae la marca del siguiente y el hilo fijado que hubiera guardados.
 async function refresh($: EngineInterface): Promise<void> {
   await refreshMesa($)
   await recuperarSiguiente($).catch(() => {})
+  await recuperarHilo($).catch(() => {})
 }
 
 // Relee solo si el fichero cambió: listar-mi-mesa.js lo reescribe entero.
@@ -2021,7 +2129,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'mi-mesa',
       description:
-        'Abre el panel con los tickets de docs/MI-MESA.md del repo; «supervision [on|off|auto]» cambia el modo supervisión de este repo; «viejos» repasa los que llevan mucho sin empezar',
+        'Abre el panel con los tickets de docs/MI-MESA.md del repo; «supervision [on|off|auto]» cambia el modo supervisión de este repo; «viejos» repasa los que llevan mucho sin empezar; «hilo <nombre>» fija un hilo arriba y «hilo» lo suelta',
     })
     await $.command.register({
       name: 'nota',
@@ -2162,8 +2270,14 @@ export const register: Register = (on, options) => {
         void limpiarViejos($, lista).catch(() => {})
         return { text: `${lista.length} con ${DIAS_ESPERANDO} días o más sin empezar.` }
       }
+      const orden = /^hilo(?:\s+(.+))?$/iu.exec(args)
+      if (orden) {
+        await refresh($)
+        await openPane($)
+        return { text: await hiloPorOrden($, (orden[1] ?? '').trim()) }
+      }
       const pedido = pedidoSupervision(args)
-      if (!pedido) return { text: 'Uso: /mi-mesa abre el panel; /mi-mesa supervision [on|off|auto] cambia el modo de este repo; /mi-mesa viejos repasa los que llevan mucho sin empezar.' }
+      if (!pedido) return { text: 'Uso: /mi-mesa abre el panel; /mi-mesa supervision [on|off|auto] cambia el modo de este repo; /mi-mesa viejos repasa los que llevan mucho sin empezar; /mi-mesa hilo <nombre> fija un hilo arriba, y sin nombre lo suelta.' }
       await openPane($)
       const { texto, conGenerador } = await cambiarSupervision($, pedido)
       // Con la ↻ de siempre: su diálogo dice contra qué Jira va.
@@ -2298,7 +2412,7 @@ export const register: Register = (on, options) => {
    */
   on('ui.scroll', { requestId: PANE }, async ($, e) => {
     const entera = await read($, mesa)
-    const m = { ...entera, hilos: filtrarHilos(entera.hilos, await read($, filtro)) }
+    const m = { ...entera, hilos: hilosALaVista(entera.hilos, await read($, filtro), await read($, fijado), await read($, desplegados)) }
     // El título abierto suma filas que aquí no se saben contar sin el ancho:
     // se cuenta de más, una por cada 20 caracteres, y el dibujado recorta.
     const leyendo = await read($, abierto)
@@ -2321,7 +2435,8 @@ export const register: Register = (on, options) => {
     const sinNotas = await estanNotasPlegadas($)
     // Con una búsqueda, la mesa que se dibuja es solo lo que casa; las cifras
     // del pulso y los avisos son de la mesa entera y no cambian.
-    const m = busca ? { ...entera, hilos: filtrarHilos(entera.hilos, busca) } : entera
+    const m = { ...entera, hilos: hilosALaVista(entera.hilos, busca, await read($, fijado), await read($, desplegados)) }
+    const conFijado = m.hilos.some(hilo => hilo.fijado)
     const ultimos = await read($, prompts)
     const post = await read($, notas)
     const quitadas = await read($, borradas)
@@ -2410,7 +2525,7 @@ export const register: Register = (on, options) => {
 
     /**
      * La mesa, aplanada a una fila por línea: el rótulo de cada hilo, sus
-     * tickets y una fila en blanco entre hilos.
+     * tickets y una fila en blanco entre hilos. De un plegado, solo el rótulo.
      *
      * Aplanada porque la ventana se corta por filas, y con cada hilo dentro de
      * su caja —con su `marginTop`— no hay manera de cortar por la mitad de un
@@ -2422,12 +2537,64 @@ export const register: Register = (on, options) => {
     // —un global del módulo de hooks— y una variable con ese nombre la tapa
     // dentro del callback, así que no se dibuja nada.
     m.hilos.forEach((hilo, i) => {
-      if (i > 0) filas.push(<Text key={`blanco-${i}`}>{' '}</Text>)
-      filas.push(
-        <Text key={`hilo-${i}`} color="cyan">
-          {recortar(hilo.title, width - 1)}
-        </Text>,
-      )
+      if (llevaHueco(m.hilos, i)) filas.push(<Text key={`blanco-${i}`}>{' '}</Text>)
+      const deHilo = nombreDeHilo(hilo.title)
+      if (busca) {
+        // Buscando, el rótulo no se pulsa: lo que se ve es un trozo del hilo.
+        filas.push(
+          <Text key={`hilo-${i}`} color="cyan">
+            {recortar(hilo.title, width - 1)}
+          </Text>,
+        )
+      } else {
+        // El PR en rojo se dice aunque esté plegado: es lo que no puede esperar a
+        // que sueltes el hilo.
+        const fallan = hilo.plegado ? hilo.tickets.filter(t => conPr.get(t.key)?.estado === 'falla').length : 0
+        const enRojo = fallan === 0 ? '' : ` · ${fallan} PR ${fallan === 1 ? 'falla' : 'fallan'}`
+        const flecha = !conFijado || hilo.fijado ? '' : hilo.plegado ? '▸ ' : '▾ '
+        // Lo que mide el pin o la palabra, su espacio y la columna del borde.
+        const rotulo = recortar(`${flecha}${hilo.title}`, Math.max(1, width - 2 - (hilo.fijado ? 2 : 7) - enRojo.length))
+        filas.push(
+          <Box key={`hilo-${i}`} flexDirection="row" flexShrink={0}>
+            {hilo.fijado ? (
+              <Text bold color="cyan">
+                {rotulo}
+              </Text>
+            ) : (
+              <Button
+                key={`rotulo-${deHilo}`}
+                plain
+                label={conFijado ? `${hilo.plegado ? 'Mostrar' : 'Ocultar'} el hilo ${deHilo}` : `Fijar arriba el hilo ${deHilo}`}
+                hover={{ scope: `rotulo-${deHilo}`, underline: true }}
+                onPress={() => {
+                  // Con otro fijado, el rótulo abre y cierra; fijar es del pin.
+                  if (!conFijado) void fijarHilo($, deHilo).catch(() => {})
+                  else void update($, desplegados, prev => (prev.includes(deHilo) ? prev.filter(x => x !== deHilo) : [...prev, deHilo])).catch(() => {})
+                }}
+              >
+                <Text {...(hilo.plegado ? { dimColor: true } : { color: 'cyan' as const })}>{rotulo}</Text>
+              </Button>
+            )}
+            <Text> </Text>
+            {/* El 📌 sale rojo siempre, que el terminal no apaga un emoji, y en
+                todos parecía que todos estaban fijados. Los demás llevan la
+                palabra, que es texto y sí va en gris. */}
+            <Button
+              key={`fijar-${deHilo}`}
+              plain
+              label={hilo.fijado ? `Soltar el hilo ${deHilo}` : `Fijar arriba el hilo ${deHilo}`}
+              hover={{ scope: `fijar-${deHilo}`, color: 'red', bold: true }}
+              onPress={() => {
+                void fijarHilo($, hilo.fijado ? '' : deHilo).catch(() => {})
+              }}
+            >
+              {hilo.fijado ? <Text>📌</Text> : <Text dimColor>[Fijar]</Text>}
+            </Button>
+            {enRojo ? <Text color="error">{enRojo}</Text> : null}
+          </Box>,
+        )
+      }
+      if (hilo.plegado) return
       for (const t of hilo.tickets) {
         /* El tipo va entre la marca de estado y la clave, y solo si la mesa lo
            escribe: así las dos cosas que se leen de un vistazo —en qué estado
@@ -2480,7 +2647,10 @@ export const register: Register = (on, options) => {
         const viejo = espera !== undefined && t.owner === undefined && !t.contexto ? { clave: t.key, resumen: t.summary, dias: espera } : undefined
         const estiloDias = esActual ? { color: FILA_ACTUAL.letra, bold: true } : parado === undefined ? { dimColor: true } : { color: 'warning' as const }
         const enDias = dias === undefined ? '' : ` ${dias}d`
-        const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0) - (suPr ? 4 : 0) - enDias.length))
+        // De qué hilo lo trajo el fijado (1.45.0), una vez por familia: las
+        // subtareas van debajo. En un panel estrecho cede el sitio al título.
+        const deOtro = t.de !== undefined && t.rama === undefined && width >= 60 ? ` ${recortar(`de ${t.de}`, 18)}` : ''
+        const trozos = trozosDeTicket(t, Math.max(1, width - 7 - (siguiente && !enSangria ? 3 : 0) - (suPr ? 4 : 0) - enDias.length - anchoEnTerminal(deOtro)))
         if (enSangria) {
           if (trozos.antes.startsWith('  ')) trozos.antes = trozos.antes.slice(2)
           else if (!trozos.antes && trozos.despues.startsWith('  ')) trozos.despues = trozos.despues.slice(2)
@@ -2537,6 +2707,11 @@ export const register: Register = (on, options) => {
                     {`${antes}${clave}${despues}`}
                   </Text>,
                 ]}
+            {deOtro ? (
+              <Text key="de-otro" {...(esActual ? { color: FILA_ACTUAL.letra } : { dimColor: true })}>
+                {deOtro}
+              </Text>
+            ) : null}
             {viejo ? (
               <Button
                 key={`viejo-${t.key}`}

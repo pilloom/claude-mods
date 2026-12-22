@@ -3063,3 +3063,186 @@ test('/mi-mesa viejos analiza primero y la segunda vez repasa los analizados (1.
   expect(await ui.find({ type: 'Button', key: 'viejo-ABC-20' })).toBeDefined()
   await ui.unmount()
 })
+
+const CON_HILOS = [
+  '> 🤖 **Generado** por `mi-mesa` el 2026-12-12, para **X**.',
+  '',
+  '## sesiones (2)',
+  '',
+  '```',
+  '▶  ✅ LAN-20    ALTA Refrescar el token  ~2026-11-01',
+  '·  ✅ LAN-21    med  Firma caducada  +firma',
+  '```',
+  '',
+  '## pagos (1)',
+  '',
+  '```',
+  '·  ✅ LAN-30    med  Reintentar el cobro',
+  '```',
+  '',
+  '## firma (1)',
+  '',
+  '```',
+  '·  ✅ LAN-10    med  Validar el certificado',
+  '```',
+].join('\n')
+const LOCAL = `${ROOT}/.mi-mesa.local.json`
+const ancho = (bodyRows: number, bodyColumns = 80) => ({ ...montado(bodyRows), props: { bodyColumns, scroll: { offset: 0, bodyRows } } as never })
+
+test('el pin de un hilo lo fija arriba con los suyos de otros, pliega los demás y se suelta (1.45.0)', async ($, on) => {
+  const disco = ficheros(on, ROOT, CON_HILOS)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(ancho(40))
+  const hay = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+  expect(await hay(/LAN-30/)).toBe(true)
+  // Sin ninguno fijado, todos dicen «[Fijar]» en gris y ninguno lleva el pin.
+  expect(await ui.findAll({ type: 'Text', text: '[Fijar]' })).toHaveLength(3)
+  expect((await ui.find({ type: 'Text', text: '[Fijar]' }))?.props).toMatchObject({ dimColor: true })
+  expect(await hay(/📌/u)).toBe(false)
+  await ui.press({ key: 'fijar-firma' })
+  expect(await ui.findAll({ type: 'Text', text: '📌' })).toHaveLength(1)
+  expect(await ui.findAll({ type: 'Text', text: '[Fijar]' })).toHaveLength(2)
+  expect(await hay(/^firma \(2\)$/u)).toBe(true)
+  expect(await hay(/LAN-10/)).toBe(true)
+  expect(await hay(/LAN-21/)).toBe(true)
+  expect(await hay(/^ de sesiones$/)).toBe(true)
+  expect(await hay(/^▸ sesiones \(1\)$/)).toBe(true)
+  expect(await hay(/^▸ pagos \(1\)$/)).toBe(true)
+  expect(await hay(/LAN-20|LAN-30/)).toBe(false)
+  expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({ hilo: 'firma' })
+  // Mirar otro no cambia el fijado.
+  await ui.press({ key: 'rotulo-pagos' })
+  expect(await hay(/^▾ pagos \(1\)$/)).toBe(true)
+  expect(await hay(/LAN-30/)).toBe(true)
+  await ui.press({ key: 'rotulo-pagos' })
+  expect(await hay(/LAN-30/)).toBe(false)
+  // Su 📌 sí.
+  await ui.press({ key: 'fijar-pagos' })
+  expect(await hay(/^pagos \(1\)$/u)).toBe(true)
+  // El pin rojo es el mismo botón: pulsarlo suelta.
+  await ui.press({ key: 'fijar-pagos' })
+  expect(await hay(/📌|▸ sesiones/u)).toBe(false)
+  expect(await hay(/LAN-20/)).toBe(true)
+  expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({})
+  // Sin ninguno fijado, el rótulo entero también fija.
+  await ui.press({ key: 'rotulo-firma' })
+  expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({ hilo: 'firma' })
+  await ui.unmount()
+})
+
+test('el hilo fijado vuelve del disco, y si se queda sin tickets se suelta y se avisa (1.45.0)', async ($, on) => {
+  const disco = ficheros(on, ROOT, CON_HILOS)
+  disco.set(LOCAL, '{ "hilo": "pagos", "supervision": false }')
+  sinGit(on)
+  abre(on)
+  const avisos: string[] = []
+  on('ui.toast', async (_, e) => {
+    avisos.push(e.text)
+    return { value: undefined }
+  })
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  const ui = await $.ui.mount(ancho(40))
+  expect(await ui.find({ type: 'Text', text: '📌' })).toBeDefined()
+  expect(avisos).toEqual([])
+  pon(disco, MESA_FILE, CON_HILOS.replace('·  ✅ LAN-30    med  Reintentar el cobro', ''))
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  expect(await ui.find({ type: 'Text', text: /📌/u })).toBeUndefined()
+  expect(avisos).toEqual(['«pagos» ya no tiene tickets en tu mesa: se soltó'])
+  expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({ supervision: false })
+  await ui.unmount()
+})
+
+test('/mi-mesa hilo fija por nombre, dice si no casa y sin nombre lo suelta (1.45.0)', async ($, on) => {
+  const disco = ficheros(on, ROOT, CON_HILOS)
+  sinGit(on)
+  abre(on)
+  const orden = async (args: string) => ((await $.command.run({ command: 'mi-mesa', args } as never)) as { text?: string }).text
+  expect(await orden('hilo')).toContain('Hay sesiones, pagos, firma')
+  expect(await orden('hilo cobros')).toBe('Ningún hilo de la mesa se llama «cobros»; no se fijó nada.')
+  expect(await orden('hilo s')).toContain('casa con varios')
+  expect(disco.has(LOCAL)).toBe(false)
+  expect(await orden('hilo FIR')).toContain('«firma» fijado arriba')
+  expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({ hilo: 'firma' })
+  expect(await orden('hilo')).toContain('«firma» suelto')
+  expect(JSON.parse(disco.get(LOCAL) ?? '{}')).toEqual({})
+})
+
+test('«¿Qué toca ahora?» propone antes los del hilo fijado, y abre el plegado del que toque después (1.45.0)', async ($, on) => {
+  ficheros(on, ROOT, CON_HILOS)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: 'hilo pagos' } as never)
+  const ui = await $.ui.mount(ancho(40))
+  const hay = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+  // LAN-20 está a medias y es de prioridad alta, pero no es del hilo.
+  await ui.press({ key: 'que-toca' })
+  expect(await hay(/^👉 LAN-30 · /u)).toBe(true)
+  await ui.press({ key: 'que-toca' })
+  expect(await hay(/^👉 LAN-20 · /u)).toBe(true)
+  expect(await hay(/^▾ sesiones \(2\)$/)).toBe(true)
+  await ui.unmount()
+})
+
+test('con un hilo fijado el buscador mira en toda la mesa (1.45.0)', async ($, on) => {
+  ficheros(on, ROOT, CON_HILOS)
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: 'hilo firma' } as never)
+  const ui = await $.ui.mount(ancho(40))
+  expect(await ui.find({ type: 'Text', text: /LAN-30/ })).toBeUndefined()
+  await ui.input({ key: 'buscar-0', text: '30', kind: 'change' })
+  await ui.redraw(ancho(40).props)
+  expect(await ui.find({ type: 'Text', text: /LAN-30/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /📌/u })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('el hilo plegado dice en rojo los PR que fallan (1.45.0)', async ($, on) => {
+  ficheros(on, ROOT, CON_HILOS)
+  abre(on)
+  sistema(on, 'Darwin', '24.1.0')
+  const clock = mock.clock(on)
+  const gh = conGh(on)
+  const checks = [{ nombre: 'CI/tests', desde: '2026-12-12T10:00:00Z', fin: 'FAILURE' }]
+  gh.lista.stdout = JSON.stringify([{ number: 50, url: 'https://github.com/x/y/pull/50', headRefName: 'lan-30-cobro', title: '', isDraft: false, reviewDecision: '', checks }])
+  const ui = await $.ui.mount(ancho(40))
+  await $.command.run({ command: 'mi-mesa', args: 'hilo firma' } as never)
+  await $.command.run({ command: 'mi-mesa', args: '' } as never)
+  await clock.settle()
+  await ui.redraw(ancho(40).props)
+  expect((await ui.find({ type: 'Text', text: ' · 1 PR falla' }))?.props).toMatchObject({ color: 'error' })
+  await ui.unmount()
+})
+
+test('con un hilo fijado ninguna fila pasa del ancho del panel (1.45.0)', async ($, on) => {
+  ficheros(on, ROOT, CON_HILOS.replaceAll('sesiones', 'un-hilo-con-un-nombre-muy-largo-que-no-cabe-en-el-panel'))
+  sinGit(on)
+  abre(on)
+  await $.command.run({ command: 'mi-mesa', args: 'hilo firma' } as never)
+  for (const cols of [40, 60, 80]) {
+    const ui = await $.ui.mount(ancho(40, cols))
+    const texto = (n: unknown): string => {
+      if (typeof n === 'string') return n
+      if (Array.isArray(n)) return n.map(texto).join('')
+      const o = n as { type?: string; props?: Record<string, unknown>; children?: unknown } | null
+      if (!o || typeof o !== 'object') return ''
+      const dentro = texto(o.children ?? o.props?.children ?? [])
+      return dentro || (o.type === 'Button' ? String(o.props?.label ?? '') : '')
+    }
+    const filas: string[] = []
+    const recorre = (n: unknown): void => {
+      if (Array.isArray(n)) return n.forEach(recorre)
+      const o = n as { key?: string; props?: Record<string, unknown>; children?: unknown } | null
+      if (!o || typeof o !== 'object') return
+      const k = String(o.key ?? o.props?.key ?? '')
+      if (/^(hilo-|LAN-)/u.test(k)) filas.push(texto(o))
+      else recorre(o.children ?? o.props?.children ?? [])
+    }
+    recorre(await ui.drawn())
+    expect(filas.length).toBeGreaterThan(3)
+    for (const f of filas) expect(anchoEnTerminal(f)).toBeLessThanOrEqual(cols)
+    await ui.unmount()
+  }
+})

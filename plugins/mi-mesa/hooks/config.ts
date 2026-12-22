@@ -56,6 +56,8 @@ export type ConfigLocal = {
    * sobreviva a limpiar el contexto, a recargar el mod y a reiniciar.
    */
   siguiente?: string
+  /** El hilo que fijaste arriba en este repo (desde la 1.45.0), por su nombre. */
+  hilo?: string
 }
 
 /** Lo que `/config` trae del Jira, crudo y ya sin espacios. */
@@ -160,14 +162,19 @@ export function leerConfigLocal(texto: string): ConfigLocal {
   // La marca del siguiente la escribe el mod y no la elige nadie: una rara se
   // ignora en vez de romper la configuración de Jira por ella.
   const siguiente = typeof o.siguiente === 'string' && CLAVE_SIGUIENTE.test(o.siguiente) ? { siguiente: o.siguiente } : {}
-  if (o.supervision === undefined) return siguiente
+  // Con el hilo, lo mismo: uno raro se ignora.
+  const hilo = typeof o.hilo === 'string' && NOMBRE_HILO.test(o.hilo) ? { hilo: o.hilo } : {}
+  if (o.supervision === undefined) return { ...siguiente, ...hilo }
   if (typeof o.supervision !== 'boolean')
     throw new Error(`«supervision» de ${CONFIG_LOCAL} tiene que ser true o false, y es «${String(o.supervision)}»`)
-  return { supervision: o.supervision, ...siguiente }
+  return { supervision: o.supervision, ...siguiente, ...hilo }
 }
 
 /** Una clave de Jira, como las escribe el generador: `LAN-3243`, `MY_P-2`. */
 const CLAVE_SIGUIENTE = /^[A-Z][A-Z0-9_]*-\d+$/u
+
+/** El nombre de un hilo: una línea sin caracteres de control, que se pinta en el panel. */
+const NOMBRE_HILO = /^[^\p{Cc}]{1,255}$/u
 
 /**
  * El `.mi-mesa.local.json` con el modo puesto (`undefined`: quitarlo y que
@@ -183,6 +190,11 @@ export function conSupervision(texto: string | undefined, valor: boolean | undef
  */
 export function conSiguiente(texto: string | undefined, clave: string | undefined): string {
   return conCampo(texto, 'siguiente', clave)
+}
+
+/** El `.mi-mesa.local.json` con el hilo fijado (`undefined`: soltarlo), sin perder lo demás. */
+export function conHilo(texto: string | undefined, hilo: string | undefined): string {
+  return conCampo(texto, 'hilo', hilo)
 }
 
 /** El `.mi-mesa.local.json` con un campo puesto o quitado, y lo demás intacto. */

@@ -39,8 +39,20 @@ export type Ticket = {
    * encima. Lo pone `parseMesa`, no la línea: depende de las de alrededor.
    */
   rama?: '├' | '└'
+  /**
+   * El hilo del que lo trae `colocarHilos` al que fijaste (desde la 1.45.0): en
+   * el fichero sale en ese, y en este solo como `+hilo`.
+   */
+  de?: string
 }
-export type Hilo = { title: string; tickets: Ticket[] }
+export type Hilo = {
+  title: string
+  tickets: Ticket[]
+  /** Es el que fijaste (desde la 1.45.0). Lo pone `colocarHilos`, no la mesa. */
+  fijado?: true
+  /** Con otro fijado, este se queda en su rótulo (desde la 1.45.0). Lo pone `colocarHilos`. */
+  plegado?: true
+}
 export type Mesa = {
   repo: string
   generated: string
@@ -311,7 +323,7 @@ export type Pulso = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean; propuestos: string[]; vigentes: Record<string, string> | null; analizados: string[]; mensajes: '' | 'abiertos' | 'plegados'; postit: '' | 'abiertos' | 'plegados'; casilla: { vez: number; texto: string }; filtro: string; estado: 'busy' | 'waiting' | 'idle'; sesion: string; pr: Pr; prs: PrsAbiertos; tema: '' | 'claro' | 'oscuro'; borradas: { nota: string; n: number; antes: string; despues: string; at: number }[] }
+    'mi-mesa': { mesa: Mesa; prompts: Prompt[]; notas: Notas; regen: Regen; vista: number; version: string; abierto: string; sugerido: string; sugeridoLeido: boolean; fijado: string; fijadoLeido: string; desplegados: string[]; propuestos: string[]; vigentes: Record<string, string> | null; analizados: string[]; mensajes: '' | 'abiertos' | 'plegados'; postit: '' | 'abiertos' | 'plegados'; casilla: { vez: number; texto: string }; filtro: string; estado: 'busy' | 'waiting' | 'idle'; sesion: string; pr: Pr; prs: PrsAbiertos; tema: '' | 'claro' | 'oscuro'; borradas: { nota: string; n: number; antes: string; despues: string; at: number }[] }
   }
   /**
    * La herramienta que el mod registra en marcha, declarada aquí porque los
