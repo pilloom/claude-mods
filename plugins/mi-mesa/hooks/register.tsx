@@ -2553,7 +2553,7 @@ export const register: Register = (on, options) => {
         const enRojo = fallan === 0 ? '' : ` · ${fallan} PR ${fallan === 1 ? 'falla' : 'fallan'}`
         const flecha = !conFijado || hilo.fijado ? '' : hilo.plegado ? '▸ ' : '▾ '
         // Lo que mide el pin o la palabra, su espacio y la columna del borde.
-        const rotulo = recortar(`${flecha}${hilo.title}`, Math.max(1, width - 2 - (hilo.fijado ? 2 : 5) - enRojo.length))
+        const rotulo = recortar(`${flecha}${hilo.title}`, Math.max(1, width - 2 - (hilo.fijado ? 2 : 7) - enRojo.length))
         filas.push(
           <Box key={`hilo-${i}`} flexDirection="row" flexShrink={0}>
             {hilo.fijado ? (
@@ -2588,7 +2588,7 @@ export const register: Register = (on, options) => {
                 void fijarHilo($, hilo.fijado ? '' : deHilo).catch(() => {})
               }}
             >
-              {hilo.fijado ? <Text>📌</Text> : <Text dimColor>fijar</Text>}
+              {hilo.fijado ? <Text>📌</Text> : <Text dimColor>[Fijar]</Text>}
             </Button>
             {enRojo ? <Text color="error">{enRojo}</Text> : null}
           </Box>,
