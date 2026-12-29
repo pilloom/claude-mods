@@ -207,8 +207,8 @@ haga pull. Por eso son dos capas:
   repo. Se guarda en **`.mi-mesa.local.json`**, en la raíz, que el mod apunta
   solo en `.git/info/exclude` —como el post-it—, así que no sale en ningún
   diff. `/mi-mesa supervision` a secas alterna, y `/mi-mesa supervision auto`
-  quita el ajuste del repo y vuelve a mandar `/config`. Tras cambiarlo pide
-  confirmar la regeneración, como la `↻`.
+  quita el ajuste del repo y vuelve a mandar `/config`. Tras cambiarlo
+  regenera la mesa, como la `↻`.
 
 También se pide en lenguaje normal —«pon la mesa en modo supervisión»—: la
 herramienta `mesa` lo hace con `supervision_on`, `supervision_off` y
@@ -604,17 +604,9 @@ dice qué mesa es. El motor no da ese nombre a los mods, así que se lee de
 cada turno y cada 15 s. Es un formato sin documentar: si cambia, la barra se queda
 sin nombre y nada más.
 
-Antes de ejecutar nada **pregunta**, con el comando entero delante:
-
-```
-¿Regenerar la mesa con «node scripts/qa/listar-mi-mesa.js»?
-  Regenerar · Dejarlo
-```
-
-Solo «Regenerar» corre el guion; «Dejarlo», el texto libre del *Other* y el
-escape dejan todo como estaba. Y en un `-p`, donde no hay nadie a quien
-preguntar, no corre: eso es lo que se quiere antes de ejecutar algo que nadie va
-a ver.
+**Pulsarla regenera, sin preguntar** (desde la 1.46.0): el clic ya es el sí. Con
+el guion de un repositorio también, así que en uno que no conozcas mira antes
+qué guion es; el panel dice cuál escribe la mesa.
 
 Mientras corre, el aviso entra en la propia barra —` MI MESA v1.15.0 · BACKEND_LANZADERA
 · REGENERANDO… `— y se queda con el sitio del botón: un control que se deja
@@ -641,8 +633,8 @@ Si no queda ninguna, **no hay botón**: un control que no puede hacer nada sobra
 
 **Con un `.mi-mesa.json` en el repo nunca se vuelve al guion**, aunque falte
 algo. Lo que falte —el fichero de credenciales, el token, la URL— sale en rojo
-bajo la cuenta **antes de pulsar**, y la `↻` lo repite en vez de preguntar:
-confirmar algo que va a fallar es pulsar dos veces para enterarse. Ese aviso se
+bajo la cuenta **antes de pulsar**, y la `↻` lo repite en vez de
+intentarlo. Ese aviso se
 recalcula en cada ciclo de 15 s y se va solo al arreglarlo; el rojo de «lo que
 falló la última vez» es otro, y lo cambia la siguiente regeneración.
 
@@ -786,9 +778,8 @@ en `/config` → **mi-mesa**:
 | **Jira: Team (UUID)** | opcional. El UUID que sale en la URL de la página del Team. Vacío: el proyecto entero |
 | **Jira: etiquetas que no son hilo** | opcional, separadas por comas: áreas o componentes que no son un hilo de trabajo |
 
-Con URL y proyecto —de `/config`, o del `.mi-mesa.json` y el fichero de credenciales—, la `↻` pregunta con lo que va a hacer delante
-—«¿Regenerar la mesa con el generador de mi-mesa (instancia · ABC)?»—, pide a
-Jira, escribe `docs/MI-MESA.md` y lo apunta en `.git/info/exclude`, porque la
+Con URL y proyecto —de `/config`, o del `.mi-mesa.json` y el fichero de credenciales—, la `↻` pide
+los tickets a Jira, escribe `docs/MI-MESA.md` y lo apunta en `.git/info/exclude`, porque la
 mesa es por persona. Si Jira falla —el token, la URL, un Team que no existe—,
 el error sale en rojo y **la mesa de antes se queda**.
 
@@ -885,9 +876,9 @@ token de `/config` no viaja nunca a la URL del fichero.
 Lo que falte se dice en rojo, antes de pulsar, con el sitio en que mirar:
 `No encuentro ~/.config/lanzadera/jira.env, que nombra .mi-mesa.json`,
 `Falta el token de Jira: JIRA_TOKEN en ~/.config/lanzadera/jira.env, o en
-/plugin → mi-mesa → Configure`. Un `.mi-mesa.json` que no es JSON también, y
-el diálogo de la `↻` dice si el proyecto sale de `/config` porque el repo no
-tiene `.mi-mesa.json`.
+/plugin → mi-mesa → Configure`. Un `.mi-mesa.json` que no es JSON también.
+Si el repo no tiene `.mi-mesa.json`, el proyecto y el Team salen de `/config`,
+que es global: la `↻` los usa sin avisar (desde la 1.46.0).
 
 ⚠️ **El token de `/config` no sale en `/config`**: es un campo sensible y la
 pantalla no lista esos. Se pone en `/plugin` → **Installed** → mi-mesa →
@@ -1009,7 +1000,7 @@ copia al portapapeles y el aviso lo dice.
 1.21.0 es el emoji; antes, el `▷` de texto, que al lado del ojo se perdía). Un
 emoji lleva sus propios colores, así que no se apaga ni se enciende como la
 `×` de las notas. Al pulsarlo sale
-el mismo diálogo que la `↻`:
+un diálogo:
 
 ```
 ¿Arrancar LAN-2754? Se enviará «arranca LAN-2754». Para añadirle algo, escríbelo.
@@ -1617,7 +1608,7 @@ vale para las mesas que ya tienes sin regenerarlas.
 
 ```bash
 claude plugin validate .            # manifiesto y módulo, como los lee el motor
-claude plugin test .                # 300 tests
+claude plugin test .                # 298 tests
 ```
 
 Para los tipos hace falta que el motor haya cargado el mod alguna vez desde su

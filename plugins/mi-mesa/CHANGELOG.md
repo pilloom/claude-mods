@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.46.0] — 2026-12-29
+
+- **La `↻` regenera al pulsarla, sin diálogo.** Preguntaba «¿Regenerar la mesa
+  con…?» justo después de pedírselo. Vale para el generador del mod y para el
+  guion del repo, y también al cambiar el modo con `/mi-mesa supervision`.
+- Siguen preguntando lo que toca Jira o le habla a Claude, y `migrar`.
+
 ## [1.45.0] — 2026-12-22
 
 - **Fijar un hilo**: cada uno lleva junto al nombre un `[Fijar]` en gris. Púlsalo, o
