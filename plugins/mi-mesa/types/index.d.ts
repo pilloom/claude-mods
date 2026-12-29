@@ -102,15 +102,13 @@ export type Mesa = {
  */
 export type Regen = {
   /**
-   * En qué está: `quieto` es el botón puesto, `preguntando` es la confirmación
-   * abierta y `corriendo`, el guion en marcha.
+   * En qué está: `quieto` es el botón puesto y `corriendo`, el guion o el
+   * generador en marcha.
    *
-   * Un solo campo y no dos banderas: las tres fases se excluyen, y con
-   * `preguntando` y `corriendo` por separado existiría el estado imposible de
-   * estar en las dos. Mientras no esté `quieto` no se lanza nada más: dos
-   * pulsaciones no abren dos diálogos ni corren dos guiones.
+   * Mientras no esté `quieto` no se lanza nada más: dos pulsaciones no corren
+   * dos guiones.
    */
-  fase: 'quieto' | 'preguntando' | 'corriendo'
+  fase: 'quieto' | 'corriendo'
   /**
    * La ruta relativa del guion que se ejecutaría, ya resuelta y comprobada en
    * disco. Sin ella no hay botón: un repositorio sin guion no gana un control

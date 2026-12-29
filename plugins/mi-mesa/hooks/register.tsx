@@ -54,7 +54,7 @@ import {
   textoDeNota,
 } from './parse'
 import type { Borrada, Viejo } from './parse'
-import { activos, fechaLocal, generar, problemaDeConfig } from './generador'
+import { fechaLocal, generar, problemaDeConfig } from './generador'
 import type { ConfigJira } from './generador'
 import { clienteJira } from './jira'
 import {
@@ -125,8 +125,6 @@ const COLA = 1200
  * tampoco se espera indefinidamente a un proceso que no vuelve.
  */
 const REGEN_TIMEOUT = 60_000
-/** Lo que hay que contestar a la confirmación para que el guion corra. */
-const CONFIRMA = 'Regenerar'
 /** Cada cuánto se le pregunta a GitHub por el PR; la rama se mira en cada ciclo. */
 const PR_CADA_MS = 60_000
 /** Lo que se espera a `gh` antes de dejarlo para la próxima. */
@@ -891,9 +889,8 @@ async function refreshMesa($: EngineInterface): Promise<void> {
  * corrió, y ese solo lo cambia la siguiente vez que se corra.
  */
 async function refreshGuion($: EngineInterface, enCabecera?: string, fresco = false): Promise<void> {
-  // Con una confirmación abierta o un guion corriendo no se le cambia el guion
-  // debajo: el `refresh` de después de regenerar pasa por aquí, y lo que se
-  // está ejecutando —o lo que se acaba de preguntar— manda.
+  // Con un guion corriendo no se le cambia el guion debajo: el `refresh` de
+  // después de regenerar pasa por aquí, y lo que se está ejecutando manda.
   if ((await read($, regen)).fase !== 'quieto') return
   const puesto = await buscarGuion($, [configurado])
   const r: Resuelto = puesto === undefined ? await resolverJira($, fresco) : { delRepo: false }
@@ -934,32 +931,23 @@ async function buscarGuion(
 /**
  * Una ↻ en marcha, de la pulsación hasta que vuelve a `quieto`.
  *
- * La fase del atom no basta: entre la pulsación y el `preguntando` hay varias
+ * La fase del atom no basta: entre la pulsación y el `corriendo` hay varias
  * esperas —mirar el disco, resolver el Jira—, y una segunda pulsación en ese
- * hueco veía `quieto` y abría otro diálogo. Esto se pone antes del primer
+ * hueco veía `quieto` y lanzaba otra regeneración. Esto se pone antes del primer
  * `await`.
  */
 let pulsada = false
 
 /**
- * Pregunta y, si se dice que sí, corre el guion o el generador y relee lo que
- * haya escrito.
+ * Corre el guion o el generador y relee lo que haya escrito.
  *
- * Se pregunta **con el guion delante**: lo que se va a ejecutar sale de la
- * cabecera de un fichero versionado, así que lo que el panel enseña antes de
- * correrlo es el comando entero, y quien lo lee ve si es el suyo. `comandoDe`
- * ya acota lo que puede llegar aquí —`argv` y nunca `sh -c`, el intérprete
- * puesto por la extensión, ruta relativa de dentro del repositorio—; la
- * confirmación es la segunda vuelta de lo mismo, con una persona mirando.
+ * No pregunta (1.46.0): pulsar la ↻ ya es decir que sí, y el diálogo pedía lo
+ * mismo dos veces. Lo que acota qué puede correr es `comandoDe`: `argv` y nunca
+ * `sh -c`, el intérprete puesto por la extensión y una ruta relativa de dentro
+ * del repositorio.
  *
- * Cualquier respuesta que no sea exactamente `CONFIRMA` deja todo como estaba,
- * y eso incluye el texto libre del «Other» del diálogo: ahí se escribe una
- * duda, no un sí. Un diálogo cerrado con escape, o una sesión sin nadie a quien
- * preguntar (`-p`), hacen que `ask` reviente, y es el mismo caso.
- *
- * Con un `aviso` puesto no se pregunta nada: se vuelve a decir qué falta. Que
- * te pida confirmar algo que va a fallar por un token que no está es hacerte
- * pulsar dos veces para enterarte.
+ * Con un `aviso` puesto no se lanza nada: se vuelve a decir qué falta, en vez
+ * de ir a Jira a fallar por un token que no está.
  */
 async function regenerar($: EngineInterface): Promise<void> {
   if (pulsada) return
@@ -988,17 +976,12 @@ async function regenerarYa($: EngineInterface): Promise<void> {
   }
   if (prev.interno) {
     const { cfg } = await resolverJira($)
-    if (cfg) await regenerarDentro($, root, cfg)
+    if (cfg) await escribirMesa($, root, cfg)
     return
   }
   if (prev.guion === undefined) return
   const argv = comandoDe(prev.guion)
   if (argv === undefined) return
-  await update($, regen, r => ({ fase: 'preguntando' as const, guion: r.guion }))
-  if (!(await confirmar($, `«${argv.join(' ')}»`))) {
-    await update($, regen, r => ({ fase: 'quieto' as const, guion: r.guion }))
-    return
-  }
   await update($, regen, r => ({ fase: 'corriendo' as const, guion: r.guion }))
   try {
     const { exitCode, stdout, stderr } = await $.process.run(argv, {
@@ -1046,13 +1029,9 @@ async function conTope<T>($: EngineInterface, ms: number, trabajo: Promise<T>, q
 }
 
 /**
- * Lo mismo que `regenerar`, con el generador del mod en vez de un guion.
- *
- * Se pregunta igual —con lo que se va a hacer delante: qué Jira, qué proyecto
- * y **de dónde sale**— y por la misma razón: escribe un fichero del
- * repositorio. El origen va en el diálogo porque `/config` es global, y un
- * proyecto y un Team puestos ahí se cuelan en el repo que no tiene su
- * `.mi-mesa.json` sin que nada lo delate.
+ * Genera y escribe la mesa con el generador del mod: lo que hacen la ↻ y la
+ * herramienta `mesa`. Devuelve el error, si lo hubo, que además queda en rojo
+ * en el panel.
  *
  * La mesa se escribe solo si `generar` acabó, y a tiempo: un error de Jira, o
  * un Jira que no contesta en `REGEN_TIMEOUT`, deja la de antes puesta y lo
@@ -1061,25 +1040,6 @@ async function conTope<T>($: EngineInterface, ms: number, trabajo: Promise<T>, q
  *
  * El fichero se apunta en `.git/info/exclude`: es por persona, y la primera
  * mesa de un repositorio que no tenía guion no la ignora nadie más.
- */
-async function regenerarDentro($: EngineInterface, root: string, cfg: ConfigJira): Promise<void> {
-  const fijo = { interno: true as const }
-  await update($, regen, () => ({ fase: 'preguntando' as const, ...fijo }))
-  const host = cfg.url.replace(/^https:\/\//u, '').replace(/\/.*$/u, '')
-  const ps = activos(cfg).join(', ') || cfg.proyectos.join(', ')
-  const ambito = [ps, ...(cfg.team ? [`Team ${cfg.team.slice(0, 8)}…`] : []), ...(cfg.etiqueta ? [`etiqueta ${cfg.etiqueta}`] : [])].join(', ')
-  const origen = cfg.origen === 'config' ? ` · de /config: este repo no tiene ${CONFIG_REPO}` : ''
-  if (!(await confirmar($, `el generador de mi-mesa (${host} · ${ambito}${origen})`))) {
-    await update($, regen, () => ({ fase: 'quieto' as const, ...fijo }))
-    return
-  }
-  await escribirMesa($, root, cfg)
-}
-
-/**
- * Genera y escribe la mesa con el generador del mod, ya decidido: lo que hacen
- * la ↻ tras confirmar y la herramienta `mesa`. Devuelve el error, si lo hubo,
- * que además queda en rojo en el panel.
  */
 async function escribirMesa($: EngineInterface, root: string, cfg: ConfigJira): Promise<string | undefined> {
   const fijo = { interno: true as const }
@@ -1111,8 +1071,8 @@ async function escribirMesa($: EngineInterface, root: string, cfg: ConfigJira): 
  * generador con el formato viejo (1.15.0).
  *
  * Sin diálogo a propósito: se pide en cada cambio de estado, y una pregunta
- * cada vez sería ruido. Lo que hace es lo de la ↻ tras decir que sí —leer
- * Jira y escribir tu mesa—, y la llamada pasa por los permisos de herramientas
+ * cada vez sería ruido. Lo que hace es lo de la ↻ —leer Jira y
+ * escribir tu mesa—, y la llamada pasa por los permisos de herramientas
  * del host. Lo que **no** hace es correr el guion de un repo: eso es ejecutar
  * código, y se le devuelve a Claude el comando para que lo corra él, con su
  * permiso de siempre. Todo se contesta en una frase que Claude te puede leer.
@@ -1450,27 +1410,6 @@ async function migrarPorClaude($: EngineInterface, pedido: { proyectos?: string;
   }
 }
 
-/**
- * Pregunta si se corre el comando, y solo cuenta como sí la opción de correrlo.
- *
- * El diálogo es el del motor (`$.ui.ask`), el mismo con el que se pregunta todo
- * lo demás en la sesión: no hay que aprenderse otro, y en un `-p` —donde no hay
- * nadie a quien preguntar— revienta, que es exactamente lo que se quiere que
- * pase antes de ejecutar nada sin que nadie lo vea.
- */
-async function confirmar($: EngineInterface, con: string): Promise<boolean> {
-  try {
-    const dicho = await $.ui.ask(`¿Regenerar la mesa con ${con}?`, {
-      options: [CONFIRMA, 'Dejarlo'],
-      header: 'Mi mesa',
-    })
-    return dicho === CONFIRMA
-  } catch {
-    // Cerrado con escape, o una sesión en la que no hay a quién preguntar.
-    return false
-  }
-}
-
 /** La opción del diálogo del ▶️ que envía la frase tal cual. */
 const ARRANCA = 'Arrancar'
 /** La que pide que te cuenten el ticket, sin arrancarlo (1.33.0). */
@@ -1507,7 +1446,7 @@ async function abrirTicket($: EngineInterface, url: string, surface?: RenderSurf
 /**
  * Pregunta y envía la frase de arranque del ticket como si la tecleases tú.
  *
- * El diálogo es el de la `↻`: hace de confirmación —un clic de paso no
+ * El diálogo es el del motor (`$.ui.ask`): hace de confirmación —un clic de paso no
  * arranca trabajo— y su casilla de texto libre es el «algo más», que se pega
  * al final de la frase en lugar de sustituirla. Escape, `Dejarlo` o una
  * sesión sin nadie a quien preguntar no envían nada.
@@ -2280,9 +2219,9 @@ export const register: Register = (on, options) => {
       if (!pedido) return { text: 'Uso: /mi-mesa abre el panel; /mi-mesa supervision [on|off|auto] cambia el modo de este repo; /mi-mesa viejos repasa los que llevan mucho sin empezar; /mi-mesa hilo <nombre> fija un hilo arriba, y sin nombre lo suelta.' }
       await openPane($)
       const { texto, conGenerador } = await cambiarSupervision($, pedido)
-      // Con la ↻ de siempre: su diálogo dice contra qué Jira va.
+      // Lo mismo que pulsar la ↻, sin esperar a Jira para contestar.
       if (conGenerador) void regenerar($).catch(() => {})
-      return { text: conGenerador ? `${texto} Confirma para regenerar la mesa.` : texto }
+      return { text: conGenerador ? `${texto} Regenerando la mesa…` : texto }
     }
     await refresh($)
     await refreshNotas($)

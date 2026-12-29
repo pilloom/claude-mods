@@ -588,7 +588,7 @@ const GUION = `${ROOT}/scripts/qa/listar-mi-mesa.js`
 const MESA_FILE = `${ROOT}/docs/MI-MESA.md`
 
 /**
- * Contesta la confirmación del botón, y se queda con lo que se preguntó.
+ * Contesta los diálogos del mod, y se queda con lo que se preguntó.
  *
  * `$.ui.ask` es una llamada a `AskUserQuestion` que pasa por todos los hooks
  * menos el de quien pregunta, así que el test la contesta como contestaría
@@ -658,8 +658,8 @@ test('el ↻ corre el guion que nombra la cabecera y relee la mesa al momento', 
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   expect(await ui.find({ type: 'Text', text: /generada 2026-10-07/ })).toBeDefined()
   await ui.press({ key: 'regenerar' })
-  // Se pregunta con el comando entero delante, que es lo que se va a ejecutar.
-  expect(preguntas).toEqual(['¿Regenerar la mesa con «node scripts/qa/listar-mi-mesa.js»?'])
+  // Pulsar ya es decir que sí: ningún diálogo (1.46.0).
+  expect(preguntas).toEqual([])
   // Sin shell y con el intérprete puesto por la extensión, no por la cabecera.
   expect(corridos.filter(c => c[0] === 'node')).toEqual([['node', 'scripts/qa/listar-mi-mesa.js']])
   expect(await ui.find({ type: 'Text', text: /generada 2026-10-09/ })).toBeDefined()
@@ -684,7 +684,6 @@ test('en un repo sin mesa todavía, el botón sale por la convención', async ($
   disco.set(GUION, '// el guion de este repo')
   abre(on)
   const corridos = conGuion(on, disco)
-  contesta(on, 'Regenerar')
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   expect(await ui.find({ type: 'Text', text: /No hay docs\/MI-MESA.md/ })).toBeDefined()
@@ -699,7 +698,6 @@ test('un guion que revienta lo dice en el panel y no lo tira', async ($, on) => 
   disco.set(GUION, '// el guion de este repo')
   abre(on)
   conGuion(on, disco, { exitCode: 2, stderr: 'Error: falta el token de Jira\n    en línea 40' })
-  contesta(on, 'Regenerar')
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   await ui.press({ key: 'regenerar' })
@@ -715,7 +713,6 @@ test('el guion de /config manda sobre la cabecera y sobre la convención', { opt
   disco.set(`${ROOT}/tool/mio.js`, '// el mío')
   abre(on)
   const corridos = conGuion(on, disco)
-  contesta(on, 'Regenerar')
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   await ui.press({ key: 'regenerar' })
@@ -794,8 +791,8 @@ test('con Jira en /config la ↻ usa el generador del mod, aunque la cabecera no
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   await ui.press({ key: 'regenerar' })
-  // El diálogo dice de dónde salen el proyecto y el Team: /config es global.
-  expect(preguntas).toEqual(['¿Regenerar la mesa con el generador de mi-mesa (equipo.atlassian.net · ABC · de /config: este repo no tiene .mi-mesa.json)?'])
+  // Pulsar ya es decir que sí: ningún diálogo (1.46.0).
+  expect(preguntas).toEqual([])
   // Ningún guion: el de la cabecera no corre.
   expect(corridos.filter(c => c[0] === 'node')).toEqual([])
   expect(pedidas.every(u => u.startsWith('https://equipo.atlassian.net/rest/api/3/'))).toBe(true)
@@ -820,7 +817,6 @@ test('si Jira rechaza el token, el panel lo dice y la mesa de antes se queda', {
   const disco = ficheros(on, ROOT, MD)
   abre(on)
   conGuion(on, disco)
-  contesta(on, 'Regenerar')
   conJiraFalso(on, 401)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
@@ -858,36 +854,6 @@ test('con Jira en /config y una mesa de antes, sin pulso ni motivo, el panel pid
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   expect(await ui.find({ type: 'Text', text: /Sin pulso: pulsa la ↻/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('decir que no deja la mesa como estaba y no corre nada', async ($, on) => {
-  const disco = ficheros(on, ROOT, MD)
-  disco.set(GUION, '// el guion de este repo')
-  abre(on)
-  const corridos = conGuion(on, disco)
-  contesta(on, 'Dejarlo')
-  await $.command.run({ command: 'mi-mesa', args: '' } as never)
-  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
-  await ui.press({ key: 'regenerar' })
-  expect(corridos.filter(c => c[0] === 'node')).toEqual([])
-  expect(await ui.find({ type: 'Text', text: /generada 2026-10-07/ })).toBeDefined()
-  // Y el botón vuelve a estar: no se queda colgado en «preguntando».
-  expect(await ui.find({ type: 'Button', key: 'regenerar' })).toBeDefined()
-  await ui.unmount()
-})
-
-test('un diálogo que no se contesta tampoco corre nada', async ($, on) => {
-  const disco = ficheros(on, ROOT, MD)
-  disco.set(GUION, '// el guion de este repo')
-  abre(on)
-  const corridos = conGuion(on, disco)
-  contesta(on)
-  await $.command.run({ command: 'mi-mesa', args: '' } as never)
-  const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
-  await ui.press({ key: 'regenerar' })
-  expect(corridos.filter(c => c[0] === 'node')).toEqual([])
-  expect(await ui.find({ type: 'Button', key: 'regenerar' })).toBeDefined()
   await ui.unmount()
 })
 
@@ -934,7 +900,6 @@ test('mientras corre, el aviso entra en la barra y se queda con el hueco', async
     if (e.argv[0] === 'node') await new Promise(() => {})
     return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
-  contesta(on, 'Regenerar')
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   await ui.press({ key: 'regenerar' })
@@ -1736,7 +1701,7 @@ test('con .mi-mesa.json en el repo y el jira.env de cada uno, la ↻ genera sin 
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   await ui.press({ key: 'regenerar' })
-  expect(preguntas).toEqual(['¿Regenerar la mesa con el generador de mi-mesa (equipo.atlassian.net · ABC)?'])
+  expect(preguntas).toEqual([])
   // El correo y el token del fichero, en base64, hacia la URL del fichero.
   expect(auth[0]).toBe(`Basic ${btoa('yo@equipo.test:del-fichero')}`)
   await ui.unmount()
@@ -1753,7 +1718,7 @@ test('un .mi-mesa.json roto se dice en el panel, no se calla', async ($, on) => 
   await ui.unmount()
 })
 
-test('si el repo nombra un jira.env que no está, se dice antes de pulsar y la ↻ no pregunta', { options: { jiraUrl: 'https://equipo.atlassian.net' } }, async ($, on) => {
+test('si el repo nombra un jira.env que no está, se dice antes de pulsar y la ↻ no lo intenta', { options: { jiraUrl: 'https://equipo.atlassian.net' } }, async ($, on) => {
   const disco = ficheros(on, ROOT, MD)
   disco.set(`${ROOT}/.mi-mesa.json`, JSON.stringify({ proyectos: ['ABC'], credenciales: '~/.config/equipo/jira.env' }))
   conHome(on, '/home/yo')
@@ -1768,7 +1733,7 @@ test('si el repo nombra un jira.env que no está, se dice antes de pulsar y la �
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   // Se dice antes de pulsar nada, con la ruta en la que se buscó.
   expect(await ui.find({ type: 'Text', text: /^No encuentro ~\/\.config\/equipo\/jira\.env/ })).toBeDefined()
-  // Y la ↻ no pregunta para fallar después: lo repite, y no vuelve al guion.
+  // Y la ↻ no lo intenta para fallar después: lo repite, y no vuelve al guion.
   await ui.press({ key: 'regenerar' })
   expect(preguntas).toEqual([])
   expect(avisos[0]).toMatch(/^No encuentro ~\/\.config\/equipo\/jira\.env, que nombra \.mi-mesa\.json/)
@@ -1829,15 +1794,15 @@ test('/nota --quitar sin texto no añade una nota que diga «--quitar»', async 
   expect(disco.get(`${ROOT}/NOTAS.md`)).toBe('- una\n')
 })
 
-test('dos pulsaciones seguidas de la ↻ abren un solo diálogo', { options: CON_JIRA }, async ($, on) => {
-  ficheros(on, ROOT, MD)
+test('dos pulsaciones seguidas de la ↻ regeneran una sola vez', async ($, on) => {
+  const disco = ficheros(on, ROOT, MD)
+  disco.set(GUION, '// el guion de este repo')
   abre(on)
-  conGuion(on, new Map())
-  const preguntas = contesta(on, 'Dejarlo')
+  const corridos = conGuion(on, disco)
   await $.command.run({ command: 'mi-mesa', args: '' } as never)
   const ui = await $.ui.mount({ plugin: 'mi-mesa', surface: 'terminal', component: 'Pane', requestId: 'mi-mesa', props: {} as never })
   await Promise.all([ui.press({ key: 'regenerar' }), ui.press({ key: 'regenerar' })])
-  expect(preguntas).toHaveLength(1)
+  expect(corridos.filter(c => c[0] === 'node')).toHaveLength(1)
   await ui.unmount()
 })
 
